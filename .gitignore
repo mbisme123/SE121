@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+.env*
+*.pem
+*.key
+*.db
+*.db-shm
+*.db-wal
+*.tsbuildinfo
+test-results/
+.tmp/
+data/
+tests/
+tasks/plan.md
+tasks/todo.md
+AGENTS.md

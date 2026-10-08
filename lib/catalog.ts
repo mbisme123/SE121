@@ -1,0 +1,168 @@
+export type Product = {
+  id: number;
+  name: string;
+  category: string;
+  gender: "Nam" | "Nữ";
+  price: number;
+  original?: number;
+  image: string;
+  colors: string[];
+  sizes: string[];
+  tag?: string;
+};
+
+const photo = (id: string) =>
+  `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=85`;
+export const products: Product[] = [
+  {
+    id: 1,
+    name: "Áo thun Essential",
+    category: "Áo thun",
+    gender: "Nam",
+    price: 249000,
+    image: photo("photo-1521572163474-6864f9cf17ab"),
+    colors: ["Trắng", "Đen", "Be"],
+    sizes: ["S", "M", "L", "XL"],
+    tag: "BESTSELLER",
+  },
+  {
+    id: 2,
+    name: "Sơ mi Classic Fit",
+    category: "Áo sơ mi",
+    gender: "Nam",
+    price: 459000,
+    image: photo("photo-1598033129183-c4f50c736f10"),
+    colors: ["Trắng", "Be"],
+    sizes: ["S", "M", "L", "XL"],
+    tag: "MỚI",
+  },
+  {
+    id: 3,
+    name: "Denim Straight Fit",
+    category: "Quần",
+    gender: "Nữ",
+    price: 549000,
+    original: 649000,
+    image: photo("photo-1541099649105-f69ad21f3246"),
+    colors: ["Xanh", "Đen"],
+    sizes: ["S", "M", "L"],
+  },
+  {
+    id: 4,
+    name: "Váy Everyday",
+    category: "Váy",
+    gender: "Nữ",
+    price: 489000,
+    image: photo("photo-1515372039744-b8f02a3ae446"),
+    colors: ["Trắng", "Đen"],
+    sizes: ["S", "M", "L"],
+    tag: "MỚI",
+  },
+  {
+    id: 5,
+    name: "Áo khoác Urban",
+    category: "Áo khoác",
+    gender: "Nữ",
+    price: 699000,
+    image: photo("photo-1544022613-e87ca75a784a"),
+    colors: ["Be", "Đen"],
+    sizes: ["M", "L", "XL"],
+  },
+  {
+    id: 6,
+    name: "Sơ mi Weekend",
+    category: "Áo sơ mi",
+    gender: "Nam",
+    price: 399000,
+    original: 499000,
+    image: photo("photo-1596755094514-f87e34085b2c"),
+    colors: ["Xanh", "Trắng"],
+    sizes: ["S", "M", "L", "XL"],
+    tag: "−20%",
+  },
+  {
+    id: 7,
+    name: "Áo thun Graphic",
+    category: "Áo thun",
+    gender: "Nam",
+    price: 229000,
+    image: photo("photo-1503341504253-dff4815485f1"),
+    colors: ["Đen", "Trắng"],
+    sizes: ["S", "M", "L"],
+  },
+  {
+    id: 8,
+    name: "Quần Chino Daily",
+    category: "Quần",
+    gender: "Nam",
+    price: 429000,
+    image: photo("photo-1473966968600-fa801b869a1a"),
+    colors: ["Be", "Đen"],
+    sizes: ["S", "M", "L", "XL"],
+  },
+];
+
+export const categories = [
+  "Tất cả",
+  "Áo thun",
+  "Áo sơ mi",
+  "Quần",
+  "Váy",
+  "Áo khoác",
+];
+export const swatches: Record<string, string> = {
+  Trắng: "#f7f5ef",
+  Đen: "#292929",
+  Be: "#c8b69a",
+  Xanh: "#637b92",
+};
+export const money = (amount: number) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(
+    amount,
+  );
+export type CartItem = {
+  productId: number;
+  size: string;
+  color: string;
+  quantity: number;
+};
+export const sameItem = (a: CartItem, b: CartItem) =>
+  a.productId === b.productId && a.size === b.size && a.color === b.color;
+
+export function changeQuantity(
+  cart: CartItem[],
+  item: CartItem,
+  delta: number,
+): CartItem[] {
+  const existing = cart.find((entry) => sameItem(entry, item));
+  const quantity = Math.min(10, (existing?.quantity ?? 0) + delta);
+  if (quantity <= 0) return cart.filter((entry) => !sameItem(entry, item));
+  return existing
+    ? cart.map((entry) =>
+        sameItem(entry, item) ? { ...entry, quantity } : entry,
+      )
+    : [...cart, { ...item, quantity }];
+}
+
+export function readCart(raw: string | null): CartItem[] {
+  try {
+    const value: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.reduce<CartItem[]>((cart, item) => {
+      if (!item || typeof item !== "object") return cart;
+      const product = products.find((p) => p.id === item.productId);
+      if (
+        !product ||
+        !product.sizes.includes(item.size) ||
+        !product.colors.includes(item.color) ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 10
+      )
+        return cart;
+      return changeQuantity(cart, item, item.quantity);
+    }, []);
+  } catch {
+    return [];
+  }
+}
