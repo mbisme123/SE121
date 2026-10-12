@@ -1,14 +1,19 @@
 export type Product = {
-  id: number;
+  id: string | number;
   name: string;
   category: string;
-  gender: "Nam" | "Nữ";
+  gender: "Nam" | "Nữ" | "Unisex";
   price: number;
   original?: number;
   image: string;
   colors: string[];
   sizes: string[];
   tag?: string;
+  quantity?: number;
+  fabric?: string;
+  care?: string;
+  colorImages?: Record<string, string>;
+  colorHexes?: Record<string, string>;
 };
 
 const photo = (id: string) =>
@@ -109,6 +114,9 @@ export const categories = [
   "Quần",
   "Váy",
   "Áo khoác",
+  "Áo",
+  "Chân váy",
+  "Khác",
 ];
 export const swatches: Record<string, string> = {
   Trắng: "#f7f5ef",
@@ -121,7 +129,7 @@ export const money = (amount: number) =>
     amount,
   );
 export type CartItem = {
-  productId: number;
+  productId: string | number;
   size: string;
   color: string;
   quantity: number;
@@ -133,9 +141,10 @@ export function changeQuantity(
   cart: CartItem[],
   item: CartItem,
   delta: number,
+  limit = 10,
 ): CartItem[] {
   const existing = cart.find((entry) => sameItem(entry, item));
-  const quantity = Math.min(10, (existing?.quantity ?? 0) + delta);
+  const quantity = Math.min(10, limit, (existing?.quantity ?? 0) + delta);
   if (quantity <= 0) return cart.filter((entry) => !sameItem(entry, item));
   return existing
     ? cart.map((entry) =>
@@ -144,13 +153,17 @@ export function changeQuantity(
     : [...cart, { ...item, quantity }];
 }
 
-export function readCart(raw: string | null): CartItem[] {
+export function productImage(product: Product, color: string) {
+  return product.colorImages?.[color] || product.image;
+}
+
+export function readCart(raw: string | null, catalog: Product[] = products): CartItem[] {
   try {
     const value: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(value)) return [];
     return value.reduce<CartItem[]>((cart, item) => {
       if (!item || typeof item !== "object") return cart;
-      const product = products.find((p) => p.id === item.productId);
+      const product = catalog.find((p) => p.id === item.productId);
       if (
         !product ||
         !product.sizes.includes(item.size) ||
@@ -160,7 +173,8 @@ export function readCart(raw: string | null): CartItem[] {
         item.quantity > 10
       )
         return cart;
-      return changeQuantity(cart, item, item.quantity);
+      const others = cart.filter((entry) => entry.productId === product.id && !sameItem(entry, item)).reduce((sum, entry) => sum + entry.quantity, 0);
+      return changeQuantity(cart, item, item.quantity, Math.max(0, (product.quantity ?? Infinity) - others));
     }, []);
   } catch {
     return [];

@@ -19,7 +19,11 @@ export default function AccountPage() {
     const controller = new AbortController();
     fetch("/api/auth/session", { signal: controller.signal })
       .then((response) => response.json())
-      .then((body) => setUser(body.data?.user ?? null))
+      .then((body) => {
+        const nextUser = body.data?.user ?? null;
+        if (nextUser?.role === "ADMIN") window.location.replace("/admin");
+        else setUser(nextUser);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
     return () => controller.abort();
@@ -47,6 +51,10 @@ export default function AccountPage() {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message || "Không thể xử lý yêu cầu.");
+      if (body.data.user.role === "ADMIN") {
+        window.location.assign("/admin");
+        return;
+      }
       setUser(body.data.user);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể xử lý yêu cầu.");
@@ -153,7 +161,9 @@ export default function AccountPage() {
                     type="email"
                     inputMode="email"
                     autoComplete="email"
-                    placeholder="ban@example.com"
+                    placeholder="ban@gmail.com"
+                    pattern=".+@[gG][mM][aA][iI][lL][.][cC][oO][mM]"
+                    title="Email phải có đuôi @gmail.com"
                     required
                     maxLength={254}
                   />
@@ -166,9 +176,9 @@ export default function AccountPage() {
                     autoComplete={
                       mode === "login" ? "current-password" : "new-password"
                     }
-                    placeholder="Tối thiểu 12 ký tự"
+                    placeholder="Tối thiểu 8 ký tự"
                     required
-                    minLength={mode === "register" ? 12 : undefined}
+                    minLength={8}
                     maxLength={128}
                   />
                 </label>
@@ -181,7 +191,7 @@ export default function AccountPage() {
                       autoComplete="new-password"
                       placeholder="Nhập lại mật khẩu"
                       required
-                      minLength={12}
+                      minLength={8}
                       maxLength={128}
                       aria-describedby={error ? "auth-error" : undefined}
                     />

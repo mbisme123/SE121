@@ -9,7 +9,7 @@ import {
   categories,
   changeQuantity,
   money,
-  products,
+  productImage,
   swatches,
   type Product,
 } from "../lib/catalog";
@@ -62,9 +62,13 @@ export default function Storefront() {
   const [selected, setSelected] = useState<Product | null>(null);
   const [size, setSize] = useState("M");
   const [color, setColor] = useState("");
-  const { cart, setCart } = useCart();
+  const { cart, setCart, products, loading, error, retry } = useCart();
   const [notice, setNotice] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSelected((current) => current ? products.find((product) => product.id === current.id) || null : null);
+  }, [products]);
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
@@ -80,7 +84,7 @@ export default function Storefront() {
     .filter(
       (p) =>
         (category === "Tất cả" || p.category === category) &&
-        (gender === "Tất cả" || p.gender === gender) &&
+        (gender === "Tất cả" || p.gender === "Unisex" || p.gender === gender) &&
         p.name
           .toLocaleLowerCase("vi")
           .includes(query.trim().toLocaleLowerCase("vi")),
@@ -90,9 +94,11 @@ export default function Storefront() {
         ? a.price - b.price
         : sort === "high"
           ? b.price - a.price
-          : a.id - b.id,
+          : 0,
     );
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const stockInCart = selected ? cart.filter((item) => item.productId === selected.id).reduce((sum, item) => sum + item.quantity, 0) : 0;
+  const outOfStock = selected && stockInCart >= (selected.quantity ?? 10);
   const variantAtLimit =
     selected &&
     cart.some(
@@ -263,7 +269,9 @@ export default function Storefront() {
               </button>
             )}
           </div>
-          <div className="product-grid">
+          {loading && <p role="status">Đang tải sản phẩm từ kho…</p>}
+          {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
+          <div className="product-grid" aria-busy={loading}>
             {visible.map((product) => (
               <article className="product-card" key={product.id}>
                 <div className="product-image">
@@ -303,7 +311,7 @@ export default function Storefront() {
                     {product.colors.map((entry) => (
                       <span
                         key={entry}
-                        style={{ background: swatches[entry] }}
+                        style={{ background: product.colorHexes?.[entry] || swatches[entry] }}
                       />
                     ))}
                   </div>
@@ -317,10 +325,11 @@ export default function Storefront() {
                   {money(product.price)}
                   {product.original && <del>{money(product.original)}</del>}
                 </p>
+                {product.quantity === 0 && <p className="inventory-out">Hết hàng</p>}
               </article>
             ))}
           </div>
-          {visible.length === 0 && (
+          {!loading && !error && visible.length === 0 && (
             <div className="empty-state">
               <Icon name="search" size={36} />
               <h3>Chưa tìm thấy món đồ phù hợp</h3>
@@ -414,8 +423,8 @@ export default function Storefront() {
           <div className="product-detail">
             <img
               className="detail-photo"
-              src={selected.image}
-              alt={selected.name}
+              src={productImage(selected, color)}
+              alt={`${selected.name} — ${color}`}
             />
             <div className="detail-copy">
               <p className="eyebrow">
@@ -427,8 +436,9 @@ export default function Storefront() {
                 {selected.original && <del>{money(selected.original)}</del>}
               </p>
               <p className="detail-description">
-                Thiết kế dễ phối cho tủ đồ hằng ngày. Phom dáng thoải mái, phù
-                hợp khi đi học, đi làm hoặc dạo phố.
+                <strong>Vải may:</strong> {selected.fabric}
+                <br /><strong>Lưu ý sử dụng:</strong> {selected.care}
+                <br />{selected.quantity === 0 ? "Hết hàng" : `Còn ${selected.quantity} sản phẩm trong kho`}
               </p>
               <fieldset>
                 <legend>
@@ -445,7 +455,7 @@ export default function Storefront() {
                       }
                       onClick={() => setColor(entry)}
                     >
-                      <span style={{ background: swatches[entry] }} />
+                      <span style={{ background: selected.colorHexes?.[entry] || swatches[entry] }} />
                       {entry}
                     </button>
                   ))}
@@ -475,20 +485,21 @@ export default function Storefront() {
               </p>
               <button
                 className="primary-button full-width"
-                disabled={!!variantAtLimit}
+                disabled={!!variantAtLimit || !!outOfStock || loading || !!error || !selected.colors.includes(color)}
                 onClick={() => {
                   setCart((current) =>
                     changeQuantity(
                       current,
                       { productId: selected.id, size, color, quantity: 1 },
                       1,
+                      Math.max(0, (selected.quantity ?? 10) - stockInCart + (cart.find((item) => item.productId === selected.id && item.size === size && item.color === color)?.quantity || 0)),
                     ),
                   );
                   setNotice(`Đã thêm ${selected.name} vào giỏ hàng`);
                   setSelected(null);
                 }}
               >
-                {variantAtLimit ? "Đã đạt tối đa 10 món" : "Thêm vào giỏ hàng"}{" "}
+                {selected.quantity === 0 ? "Hết hàng" : outOfStock ? "Đã đạt số lượng trong kho" : variantAtLimit ? "Đã đạt tối đa 10 món" : "Thêm vào giỏ hàng"}{" "}
                 <Icon name="plus" />
               </button>
               <p className="detail-note">

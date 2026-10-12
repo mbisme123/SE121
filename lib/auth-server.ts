@@ -46,12 +46,36 @@ export function getDatabase() {
       created_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
+    CREATE TABLE IF NOT EXISTS admin_profiles (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      birth_date TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      address TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS login_attempts (
       email_hash TEXT PRIMARY KEY,
       failures INTEGER NOT NULL,
       window_started_at INTEGER NOT NULL,
       blocked_until INTEGER NOT NULL DEFAULT 0
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS inventory (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 1000000),
+      price INTEGER NOT NULL CHECK(price BETWEEN 1 AND 1000000000),
+      fabric TEXT NOT NULL,
+      care TEXT NOT NULL,
+      search_text TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS inventory_colors (
+      id TEXT PRIMARY KEY,
+      inventory_id TEXT NOT NULL REFERENCES inventory(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      hex TEXT NOT NULL,
+      image BLOB NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS inventory_colors_item ON inventory_colors(inventory_id);
   `);
   return database;
 }
@@ -73,6 +97,38 @@ export function createUser(input: {
     )
     .run(user.id, user.fullName, user.email, input.passwordHash, Date.now());
   return user;
+}
+
+export function createManagedUser(input: {
+  fullName: string;
+  email: string;
+  passwordHash: string;
+} & (
+  | { role: "CUSTOMER" }
+  | { role: "ADMIN"; birthDate: string; phone: string; address: string }
+)) {
+  const user: PublicUser = {
+    id: randomUUID(),
+    fullName: input.fullName,
+    email: input.email,
+    role: input.role,
+  };
+  const db = getDatabase();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare(
+      "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).run(user.id, user.fullName, user.email, input.passwordHash, user.role, Date.now());
+    if (input.role === "ADMIN")
+      db.prepare(
+        "INSERT INTO admin_profiles (user_id, birth_date, phone, address) VALUES (?, ?, ?, ?)",
+      ).run(user.id, input.birthDate, input.phone, input.address);
+    db.exec("COMMIT");
+    return user;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function findUserWithPassword(email: string) {

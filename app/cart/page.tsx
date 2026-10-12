@@ -5,10 +5,10 @@ import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import { SiteHeader } from "../../components/SiteHeader";
 import { useCart } from "../../components/use-cart";
-import { changeQuantity, money, products, sameItem } from "../../lib/catalog";
+import { changeQuantity, money, productImage, sameItem } from "../../lib/catalog";
 
 export default function CartPage() {
-  const { cart, setCart } = useCart();
+  const { cart, setCart, products, loading, error, retry } = useCart();
   const [checkoutVisible, setCheckoutVisible] = useState(false);
   const [checkoutDone, setCheckoutDone] = useState(false);
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -32,7 +32,9 @@ export default function CartPage() {
           </h1>
         </div>
 
-        {cart.length === 0 ? (
+        {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
+        {loading && <p role="status">Đang cập nhật giỏ hàng từ kho…</p>}
+        {!loading && !error && cart.length === 0 ? (
           <div className="empty-state cart-empty">
             <Icon name="bag" size={45} />
             <h2>Giỏ hàng đang chờ bạn</h2>
@@ -41,7 +43,7 @@ export default function CartPage() {
               Tiếp tục khám phá <Icon name="arrow" />
             </Link>
           </div>
-        ) : (
+        ) : cart.length > 0 && (
           <div className="cart-layout">
             <section aria-label="Sản phẩm trong giỏ">
               <p className="shipping-hint">
@@ -54,12 +56,13 @@ export default function CartPage() {
                   const product = products.find(
                     (entry) => entry.id === item.productId,
                   )!;
+                  const stockInCart = cart.filter((entry) => entry.productId === product.id).reduce((sum, entry) => sum + entry.quantity, 0);
                   return (
                     <article
                       className="cart-item"
                       key={`${item.productId}-${item.size}-${item.color}`}
                     >
-                      <img src={product.image} alt={product.name} />
+                      <img src={productImage(product, item.color)} alt={`${product.name} — ${item.color}`} />
                       <div>
                         <h2>{product.name}</h2>
                         <p>
@@ -79,11 +82,11 @@ export default function CartPage() {
                           </button>
                           <span aria-label="Số lượng">{item.quantity}</span>
                           <button
-                            disabled={item.quantity >= 10}
+                            disabled={item.quantity >= 10 || stockInCart >= (product.quantity ?? 10) || loading || !!error}
                             aria-label={`Tăng số lượng ${product.name} ${item.size} ${item.color}`}
                             onClick={() =>
                               setCart((current) =>
-                                changeQuantity(current, item, 1),
+                                changeQuantity(current, item, 1, Math.max(0, (product.quantity ?? 10) - stockInCart + item.quantity)),
                               )
                             }
                           >
@@ -124,6 +127,7 @@ export default function CartPage() {
               </div>
               <button
                 className="primary-button full-width"
+                disabled={loading || !!error}
                 onClick={() => {
                   setCheckoutDone(false);
                   setCheckoutVisible(true);

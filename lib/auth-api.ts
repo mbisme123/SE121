@@ -2,6 +2,7 @@ import { NextResponse } from "next/server.js";
 import {
   hashPassword,
   parseLoginInput,
+  parseManagedUserInput,
   parseRegistrationInput,
   verifyPassword,
 } from "./auth.ts";
@@ -10,6 +11,7 @@ import {
   SESSION_SECONDS,
   clearLoginFailures,
   createSession,
+  createManagedUser,
   createUser,
   deleteSession,
   findUserBySession,
@@ -25,13 +27,31 @@ export async function register(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
   const input = parseRegistrationInput(await readJson(request));
   if (!input)
-    return error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin đăng ký.", 422);
+    return error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin đăng ký. Email phải có đuôi @gmail.com và mật khẩu tối thiểu 8 ký tự.", 422);
 
   try {
     const user = createUser({ ...input, passwordHash: await hashPassword(input.password) });
     return authenticated(user, createSession(user.id), request, 201);
   } catch {
     return error("REGISTER_FAILED", "Không thể tạo tài khoản với thông tin này.", 409);
+  }
+}
+
+export async function createUserAsAdmin(request: Request) {
+  if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
+  const actor = findUserBySession(cookieValue(request));
+  if (!actor) return error("UNAUTHORIZED", "Vui lòng đăng nhập.", 401);
+  if (actor.role !== "ADMIN") return error("FORBIDDEN", "Bạn không có quyền tạo tài khoản.", 403);
+  const input = parseManagedUserInput(await readJson(request));
+  if (!input) return error("VALIDATION_ERROR", "Vui lòng kiểm tra lại thông tin tài khoản. Email phải có đuôi @gmail.com và mật khẩu tối thiểu 8 ký tự.", 422);
+
+  try {
+    const user = createManagedUser({ ...input, passwordHash: await hashPassword(input.password) });
+    return NextResponse.json({ ok: true, data: { user } }, { status: 201, headers: noStore() });
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.includes("UNIQUE constraint failed: users.email"))
+      return error("CREATE_FAILED", "Email này đã được sử dụng.", 409);
+    return error("CREATE_FAILED", "Không thể tạo tài khoản lúc này.", 500);
   }
 }
 
@@ -104,7 +124,7 @@ function invalidCredentials() {
   return error("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.", 401);
 }
 
-function error(code: string, message: string, status: number) {
+export function error(code: string, message: string, status: number) {
   return NextResponse.json(
     { ok: false, error: { code, message } },
     { status, headers: noStore() },
@@ -115,12 +135,12 @@ function noStore() {
   return { "Cache-Control": "no-store" };
 }
 
-function sameOrigin(request: Request) {
+export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   return origin === new URL(request.url).origin;
 }
 
-function cookieValue(request: Request) {
+export function cookieValue(request: Request) {
   const prefix = `${SESSION_COOKIE}=`;
   return request.headers
     .get("cookie")
@@ -130,11 +150,11 @@ function cookieValue(request: Request) {
     ?.slice(prefix.length);
 }
 
-async function readJson(request: Request) {
+export async function readJson(request: Request, maxBytes = MAX_BODY_BYTES) {
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
     return null;
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > MAX_BODY_BYTES) return null;
+  if (declared > maxBytes) return null;
   const reader = request.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
@@ -143,7 +163,7 @@ async function readJson(request: Request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
       return null;
     }

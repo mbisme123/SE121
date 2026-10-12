@@ -10,7 +10,7 @@ const input = parseRegistrationInput({
 });
 
 if (!input) {
-  console.error("Cần ADMIN_NAME, ADMIN_EMAIL và ADMIN_PASSWORD hợp lệ (mật khẩu tối thiểu 12 ký tự).");
+  console.error("Cần ADMIN_NAME, ADMIN_EMAIL (@gmail.com) và ADMIN_PASSWORD hợp lệ (mật khẩu tối thiểu 8 ký tự).");
   process.exit(1);
 }
 

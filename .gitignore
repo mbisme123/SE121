@@ -10,6 +10,8 @@ out/
 *.tsbuildinfo
 test-results/
 .tmp/
+tmp/
+.archify/
 data/
 tests/
 tasks/plan.md

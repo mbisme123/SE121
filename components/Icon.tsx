@@ -1,5 +1,5 @@
 export type IconName =
-  "search" | "bag" | "user" | "arrow" | "close" | "plus" | "minus" | "check";
+  "search" | "bag" | "user" | "arrow" | "close" | "plus" | "minus" | "check" | "menu";
 
 export function Icon({ name, size = 21 }: { name: IconName; size?: number }) {
   const paths = {
@@ -26,6 +26,7 @@ export function Icon({ name, size = 21 }: { name: IconName; size?: number }) {
     plus: <path d="M12 5v14M5 12h14" />,
     minus: <path d="M5 12h14" />,
     check: <path d="m5 12 4 4L19 6" />,
+    menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   };
 
   return (

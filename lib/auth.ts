@@ -4,7 +4,7 @@ import {
   timingSafeEqual,
   type ScryptOptions,
 } from "node:crypto";
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@gmail\.com$/;
 const SCRYPT_N = 2 ** 15;
 const SCRYPT_R = 8;
 const SCRYPT_P = 3;
@@ -34,7 +34,7 @@ export function parseRegistrationInput(value: unknown) {
     fullName.length < 2 ||
     fullName.length > 100 ||
     !email ||
-    password.length < 12 ||
+    password.length < 8 ||
     password.length > 128 ||
     password !== confirmation
   )
@@ -43,11 +43,38 @@ export function parseRegistrationInput(value: unknown) {
   return { fullName, email, password };
 }
 
+export function parseManagedUserInput(value: unknown) {
+  if (!isRecord(value) || (value.role !== "CUSTOMER" && value.role !== "ADMIN"))
+    return null;
+  const registration = parseRegistrationInput(value);
+  if (!registration) return null;
+  if (value.role === "CUSTOMER") return { ...registration, role: "CUSTOMER" as const };
+
+  const birthDate = typeof value.birthDate === "string" ? value.birthDate : "";
+  const phone = typeof value.phone === "string" ? value.phone.trim().replace(/[\s.-]/g, "") : "";
+  const address = typeof value.address === "string" ? value.address.trim() : "";
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(birthDate)
+    ? new Date(`${birthDate}T00:00:00Z`)
+    : null;
+  if (
+    !parsedDate ||
+    Number.isNaN(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== birthDate ||
+    birthDate < "1900-01-01" ||
+    birthDate >= new Date().toISOString().slice(0, 10) ||
+    !/^\+?\d{9,15}$/.test(phone) ||
+    address.length < 5 ||
+    address.length > 250
+  ) return null;
+
+  return { ...registration, role: "ADMIN" as const, birthDate, phone, address };
+}
+
 export function parseLoginInput(value: unknown) {
   if (!isRecord(value)) return null;
   const email = normalizeEmail(value.email);
   const password = typeof value.password === "string" ? value.password : "";
-  return email && password.length <= 128 ? { email, password } : null;
+  return email && password.length >= 8 && password.length <= 128 ? { email, password } : null;
 }
 
 export async function hashPassword(password: string) {

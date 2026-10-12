@@ -1,0 +1,536 @@
+[
+  {
+    "id": "forme-catalog-01",
+    "name": "Áo thun cổ V Sport nam",
+    "category": "Áo thun",
+    "price": 249000,
+    "fabric": "95% cotton, 5% elastane",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Trắng",
+        "hex": "#ffffff",
+        "file": "01-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a white short sleeve V-neck cotton T-shirt with subtle navy shoulder piping. The PRODUCT garment only is entirely pure white (#ffffff), color Trắng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Trắng."
+      },
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "01-2.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a short sleeve V-neck cotton T-shirt with subtle navy shoulder piping. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-02",
+    "name": "Áo thun cổ tròn Essential nam",
+    "category": "Áo thun",
+    "price": 229000,
+    "fabric": "100% cotton",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "02-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a plain relaxed crew neck cotton T-shirt. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      },
+      {
+        "name": "Trắng",
+        "hex": "#ffffff",
+        "file": "02-2.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a plain relaxed crew neck cotton T-shirt. The PRODUCT garment only is entirely pure white (#ffffff), color Trắng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Trắng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-03",
+    "name": "Áo thun Oversize Street nam",
+    "category": "Áo thun",
+    "price": 269000,
+    "fabric": "100% cotton dày 230 gsm",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "03-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing an oversized drop shoulder heavy cotton T-shirt. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-04",
+    "name": "Áo thun Raglan Active nam",
+    "category": "Áo thun",
+    "price": 279000,
+    "fabric": "92% polyester, 8% elastane",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đỏ",
+        "hex": "#ef4444",
+        "file": "04-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a solid color athletic raglan sleeve T-shirt. The PRODUCT garment only is entirely bright red (#ef4444), color Đỏ; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đỏ."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-05",
+    "name": "Áo polo Pique Daily nam",
+    "category": "Áo",
+    "price": 329000,
+    "fabric": "Cotton pique thoáng khí",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh lá",
+        "hex": "#16a34a",
+        "file": "05-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a short sleeve pique polo shirt with two buttons. The PRODUCT garment only is entirely green (#16a34a), color Xanh lá; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh lá."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-06",
+    "name": "Áo polo Zip Modern nam",
+    "category": "Áo",
+    "price": 359000,
+    "fabric": "Cotton pha polyester",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "06-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a short sleeve polo shirt with quarter zip neckline. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-07",
+    "name": "Sơ mi Oxford Classic nam",
+    "category": "Áo sơ mi",
+    "price": 449000,
+    "fabric": "Cotton Oxford",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Trắng",
+        "hex": "#ffffff",
+        "file": "07-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a long sleeve button down Oxford shirt. The PRODUCT garment only is entirely pure white (#ffffff), color Trắng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Trắng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-08",
+    "name": "Sơ mi Linen Summer nam",
+    "category": "Áo sơ mi",
+    "price": 469000,
+    "fabric": "55% linen, 45% cotton",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "08-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a relaxed long sleeve linen shirt sleeves rolled once. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-09",
+    "name": "Sơ mi Cuban Weekend nam",
+    "category": "Áo sơ mi",
+    "price": 389000,
+    "fabric": "Viscose mềm nhẹ",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Vàng",
+        "hex": "#eab308",
+        "file": "09-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a short sleeve Cuban camp collar shirt. The PRODUCT garment only is entirely yellow (#eab308), color Vàng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Vàng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-10",
+    "name": "Sơ mi Poplin Slim nam",
+    "category": "Áo sơ mi",
+    "price": 429000,
+    "fabric": "Cotton poplin",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Hồng",
+        "hex": "#ec4899",
+        "file": "10-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a tailored long sleeve poplin button up shirt. The PRODUCT garment only is entirely pink (#ec4899), color Hồng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Hồng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-11",
+    "name": "Quần jean Straight nam",
+    "category": "Quần",
+    "price": 549000,
+    "fabric": "Denim cotton pha elastane",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "11-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing straight leg denim jeans, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      },
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "11-2.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing straight leg denim jeans, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-12",
+    "name": "Quần Chino Regular nam",
+    "category": "Quần",
+    "price": 459000,
+    "fabric": "Cotton twill co giãn",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "12-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing straight regular fit chino trousers, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-13",
+    "name": "Quần Cargo Utility nam",
+    "category": "Quần",
+    "price": 529000,
+    "fabric": "Cotton canvas",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh lá",
+        "hex": "#16a34a",
+        "file": "13-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing cargo trousers with large thigh flap pockets, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely green (#16a34a), color Xanh lá; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh lá."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-14",
+    "name": "Quần Jogger Comfort nam",
+    "category": "Quần",
+    "price": 399000,
+    "fabric": "Cotton french terry",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "14-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing cuffed jogger sweatpants with drawstring, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-15",
+    "name": "Quần short Chino nam",
+    "category": "Quần",
+    "price": 319000,
+    "fabric": "Cotton twill",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "15-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing above knee chino shorts, waist to shoes framing, plain white tee tucked in. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-16",
+    "name": "Áo khoác Bomber City nam",
+    "category": "Áo khoác",
+    "price": 699000,
+    "fabric": "Nylon lót polyester",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "16-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a lightweight zipped bomber jacket with ribbed cuffs over a white tee. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-17",
+    "name": "Áo khoác Windbreaker nam",
+    "category": "Áo khoác",
+    "price": 599000,
+    "fabric": "Polyester chống gió",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đỏ",
+        "hex": "#ef4444",
+        "file": "17-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a solid color hooded windbreaker jacket zipped halfway. The PRODUCT garment only is entirely bright red (#ef4444), color Đỏ; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đỏ."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-18",
+    "name": "Áo hoodie Cozy nam",
+    "category": "Áo khoác",
+    "price": 489000,
+    "fabric": "Cotton nỉ french terry",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "18-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: male adult wearing a pullover hooded sweatshirt with kangaroo pocket. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-19",
+    "name": "Áo thun Fitted nữ",
+    "category": "Áo thun",
+    "price": 219000,
+    "fabric": "Cotton pha elastane",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Trắng",
+        "hex": "#ffffff",
+        "file": "19-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a fitted short sleeve crew neck T-shirt. The PRODUCT garment only is entirely pure white (#ffffff), color Trắng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Trắng."
+      },
+      {
+        "name": "Hồng",
+        "hex": "#ec4899",
+        "file": "19-2.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a fitted short sleeve crew neck T-shirt. The PRODUCT garment only is entirely pink (#ec4899), color Hồng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Hồng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-20",
+    "name": "Áo thun Baby Tee nữ",
+    "category": "Áo thun",
+    "price": 239000,
+    "fabric": "Cotton rib co giãn",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "20-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a short sleeve cropped baby tee, modest styling with high waist black pants. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-21",
+    "name": "Áo thun Rib Basic nữ",
+    "category": "Áo thun",
+    "price": 249000,
+    "fabric": "Cotton gân rib",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh lá",
+        "hex": "#16a34a",
+        "file": "21-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a fitted ribbed short sleeve T-shirt. The PRODUCT garment only is entirely green (#16a34a), color Xanh lá; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh lá."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-22",
+    "name": "Áo blouse Soft nữ",
+    "category": "Áo",
+    "price": 379000,
+    "fabric": "Viscose mềm nhẹ",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Hồng",
+        "hex": "#ec4899",
+        "file": "22-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a flowing long sleeve blouse with small collar and buttons. The PRODUCT garment only is entirely pink (#ec4899), color Hồng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Hồng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-23",
+    "name": "Sơ mi Relaxed nữ",
+    "category": "Áo sơ mi",
+    "price": 429000,
+    "fabric": "Cotton poplin",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Trắng",
+        "hex": "#ffffff",
+        "file": "23-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a relaxed long sleeve button up shirt. The PRODUCT garment only is entirely pure white (#ffffff), color Trắng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Trắng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-24",
+    "name": "Sơ mi Linen Breeze nữ",
+    "category": "Áo sơ mi",
+    "price": 459000,
+    "fabric": "55% linen, 45% cotton",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Vàng",
+        "hex": "#eab308",
+        "file": "24-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a lightweight relaxed linen button up shirt. The PRODUCT garment only is entirely yellow (#eab308), color Vàng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Vàng."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-25",
+    "name": "Quần jean Wide Leg nữ",
+    "category": "Quần",
+    "price": 569000,
+    "fabric": "Denim cotton",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh dương",
+        "hex": "#2563eb",
+        "file": "25-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing high waisted wide leg denim jeans, waist to shoes framing, white blouse tucked in. The PRODUCT garment only is entirely blue (#2563eb), color Xanh dương; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh dương."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-26",
+    "name": "Quần tây Straight nữ",
+    "category": "Quần",
+    "price": 489000,
+    "fabric": "Polyester pha viscose",
+    "quantity": 20,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "26-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing tailored straight leg high waist trousers, waist to shoes framing, white blouse tucked in. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-27",
+    "name": "Váy midi Wrap nữ",
+    "category": "Váy",
+    "price": 549000,
+    "fabric": "Viscose pha polyester",
+    "quantity": 25,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đỏ",
+        "hex": "#ef4444",
+        "file": "27-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a modest midi wrap dress with short sleeves and tied waist, full body head to shoes framing. The PRODUCT garment only is entirely bright red (#ef4444), color Đỏ; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đỏ."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-28",
+    "name": "Váy chữ A Everyday nữ",
+    "category": "Váy",
+    "price": 499000,
+    "fabric": "Cotton poplin",
+    "quantity": 30,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Xanh lá",
+        "hex": "#16a34a",
+        "file": "28-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a knee length A-line dress with short sleeves and fitted waist, full body head to shoes framing. The PRODUCT garment only is entirely green (#16a34a), color Xanh lá; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Xanh lá."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-29",
+    "name": "Chân váy Pleated nữ",
+    "category": "Chân váy",
+    "price": 399000,
+    "fabric": "Polyester xếp ly",
+    "quantity": 35,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Đen",
+        "hex": "#000000",
+        "file": "29-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a pleated midi skirt, waist to shoes framing, white blouse tucked in. The PRODUCT garment only is entirely true black (#000000), color Đen; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Đen."
+      }
+    ]
+  },
+  {
+    "id": "forme-catalog-30",
+    "name": "Áo khoác Cardigan nữ",
+    "category": "Áo khoác",
+    "price": 459000,
+    "fabric": "Cotton dệt kim",
+    "quantity": 40,
+    "care": "Giặt nhẹ dưới 30°C, không dùng chất tẩy, phơi nơi thoáng mát. Giặt riêng màu đậm.",
+    "colors": [
+      {
+        "name": "Hồng",
+        "hex": "#ec4899",
+        "file": "30-1.webp",
+        "prompt": "Use case: product-mockup. ONE photorealistic ecommerce fashion catalog photo. Subject: female adult wearing a soft knitted button front cardigan over a plain white tee. The PRODUCT garment only is entirely pink (#ec4899), color Hồng; for alternate colors retain the identical garment cut and design. Adult Vietnamese model, natural realistic face and body, relaxed front facing pose arms by sides, light neutral gray seamless studio backdrop, soft even studio lighting, realistic fabric weave and folds, premium clean catalog photography like user's attached reference. Portrait 4:5. For tops frame head to upper thighs and show whole top; for trousers/skirts use the specified waist-to-shoes framing to clearly show garment; for dresses show full body. No logo, no text, no watermark, no collage. Product: Hồng."
+      }
+    ]
+  }
+]
