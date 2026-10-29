@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { readFile } from "node:fs/promises";
+import { createPool } from "mysql2/promise";
 
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL
-  ?? "mysql://forme:forme_dev@127.0.0.1:3306/forme_test";
+const developmentDatabaseUrl = process.env.DATABASE_URL;
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (!developmentDatabaseUrl) throw new Error("DATABASE_URL is required for the down-migration guard test");
+if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is required for destructive MySQL migration tests");
+const developmentDatabaseName = decodeURIComponent(new URL(developmentDatabaseUrl).pathname.slice(1));
+const testDatabaseName = decodeURIComponent(new URL(testDatabaseUrl).pathname.slice(1));
+if (!testDatabaseName.endsWith("_test")) throw new Error("TEST_DATABASE_URL must target a database ending in _test");
+if (developmentDatabaseName === testDatabaseName) throw new Error("DATABASE_URL and TEST_DATABASE_URL must target separate databases");
+process.env.DATABASE_URL = testDatabaseUrl;
 
 const database = await import("../../lib/database.ts");
 
@@ -37,7 +45,12 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "sessions",
     "users",
   ]);
-  assert.ok(tables.every(({ tableCollation }) => tableCollation.startsWith("utf8mb4_")));
+  assert.ok(tables.every(({ tableCollation }) => tableCollation === "utf8mb4_bin"));
+  const [emailColumns] = await pool.query(`
+    SELECT collation_name AS collationName
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'email'`);
+  assert.equal(emailColumns[0].collationName, "utf8mb4_0900_ai_ci");
 
   const [foreignKeys] = await pool.query(`
     SELECT kcu.table_name AS tableName, kcu.column_name AS columnName,
@@ -79,10 +92,58 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
   assert.equal(bigint[0].value, "9007199254740993");
 });
 
+test("MySQL identifiers and idempotency keys are case-sensitive while email is not", async () => {
+  const connection = await database.getPool().getConnection();
+  await connection.beginTransaction();
+  try {
+    const user = ["Case-User", "Test User", "Case.Email@example.test", "hash", "CUSTOMER", "1"];
+    await connection.execute(
+      "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      user,
+    );
+    await connection.execute(
+      "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ["case-user", "Other User", "other@example.test", "hash", "CUSTOMER", "1"],
+    );
+    await assert.rejects(
+      connection.execute(
+        "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        ["email-duplicate", "Email Duplicate", "case.email@example.test", "hash", "CUSTOMER", "1"],
+      ),
+      error => error.code === "ER_DUP_ENTRY",
+    );
+
+    const order = (id, idempotencyKey) => [
+      id, "Case-User", idempotencyKey, "a".repeat(64), "Test User", "0900000000", "Test address",
+      "CASH", "PENDING", "100", "0", "100", "1",
+    ];
+    const sql = `INSERT INTO orders
+      (id, user_id, idempotency_key, request_hash, full_name, phone, address, payment_method,
+       payment_status, subtotal, shipping, total, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    await connection.execute(sql, order("Case-Order", "Request-Key"));
+    await connection.execute(sql, order("case-order", "request-key"));
+  } finally {
+    await connection.rollback();
+    connection.release();
+  }
+});
+
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
   const downSql = await readFile(new URL("../../database/migrations/001_initial.down.sql", import.meta.url), "utf8");
+  const guardSql = downSql.split(";").map(part => part.trim()).filter(Boolean).slice(0, 4).join(";");
+  const developmentPool = createPool({ uri: developmentDatabaseUrl });
+  const developmentConnection = await developmentPool.getConnection();
+  try {
+    await developmentConnection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
+    await assert.rejects(runSql(developmentConnection, guardSql), /forme_down_migration_requires_test_database/i);
+  } finally {
+    developmentConnection.release();
+    await developmentPool.end();
+  }
+
   const connection = await pool.getConnection();
 
   try {
