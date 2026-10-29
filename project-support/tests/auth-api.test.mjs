@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required for MySQL auth tests");
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
-const { createUserAsAdmin, login, logout, register, session } = await import("../../lib/auth-api.ts");
+const { createLoginHandler, createUserAsAdmin, login, logout, register, session } = await import("../../lib/auth-api.ts");
 const { createManagedUser, loginRetryAfter, recordLoginFailure } = await import("../../lib/auth-server.ts");
 const { getPool } = await import("../../lib/database.ts");
 const { hashPassword } = await import("../../lib/auth.ts");
@@ -51,6 +51,11 @@ test("auth lifecycle creates only customers and uses an opaque HttpOnly session"
   response = await session(new Request(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }));
   assert.equal((await response.json()).data.user.email, "an@gmail.com");
 
+  const tokenHash = createHash("sha256").update(cookie.slice("forme_session=".length)).digest("hex");
+  await pool.execute("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", [Date.now() - 1, tokenHash]);
+  response = await session(new Request(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }));
+  assert.equal((await response.json()).data.user, null);
+
   response = await logout(request("/api/auth/logout", {}, cookie));
   assert.equal(response.status, 200);
   response = await session(new Request(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }));
@@ -83,6 +88,16 @@ test("auth rejects cross-origin and duplicate registration without leaking inter
       message: "Không thể tạo tài khoản với thông tin này.",
     },
   });
+});
+
+test("login storage failures return a generic no-store error", async () => {
+  const privateMessage = "private mysql storage detail";
+  const failingLogin = createLoginHandler({ login: async () => { throw new Error(privateMessage); } });
+  const response = await failingLogin(request("/api/auth/login", { email: "missing@gmail.com", password }));
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal((await response.clone().json()).error.code, "LOGIN_FAILED");
+  assert.equal((await response.text()).includes(privateMessage), false);
 });
 
 test("login throttling blocks the eleventh failure for an account", async () => {

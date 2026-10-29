@@ -42,29 +42,33 @@ export async function createUserAsAdmin(request: Request) {
   }
 }
 
-export async function login(request: Request) {
-  if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-  const input = parseLoginInput(await readJson(request));
-  if (!input) return invalidCredentials();
+export function createLoginHandler(service: Pick<typeof authService, "login">) {
+  return async function login(request: Request) {
+    if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
+    const input = parseLoginInput(await readJson(request));
+    if (!input) return invalidCredentials();
 
-  try {
-    const result = await authService.login(input, cookieValue(request));
-    if (!result.ok && result.reason === "TOO_MANY_ATTEMPTS") {
-      const response = error(
-        "TOO_MANY_ATTEMPTS",
-        "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.",
-        429,
-      );
-      response.headers.set("Retry-After", String(result.retryAfter));
-      return response;
+    try {
+      const result = await service.login(input, cookieValue(request));
+      if (!result.ok && result.reason === "TOO_MANY_ATTEMPTS") {
+        const response = error(
+          "TOO_MANY_ATTEMPTS",
+          "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.",
+          429,
+        );
+        response.headers.set("Retry-After", String(result.retryAfter));
+        return response;
+      }
+
+      if (!result.ok) return invalidCredentials();
+      return authenticated(result.user, result.token, request);
+    } catch {
+      return error("LOGIN_FAILED", "Chưa thể đăng nhập lúc này. Vui lòng thử lại.", 500);
     }
-
-    if (!result.ok) return invalidCredentials();
-    return authenticated(result.user, result.token, request);
-  } catch {
-    return error("LOGIN_FAILED", "Chưa thể đăng nhập lúc này. Vui lòng thử lại.", 500);
-  }
+  };
 }
+
+export const login = createLoginHandler(authService);
 
 export async function logout(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
