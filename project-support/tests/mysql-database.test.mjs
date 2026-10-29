@@ -23,13 +23,13 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
   await database.runMigrations(pool);
 
   const [tables] = await pool.query(
-    "SELECT table_name, table_collation FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name",
+    "SELECT table_name AS tableName, table_collation AS tableCollation FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name",
   );
-  assert.deepEqual(tables.map(({ table_name }) => table_name), [
+  assert.deepEqual(tables.map(({ tableName }) => tableName), [
     "admin_profiles",
     "inventory",
-    "inventory_colors",
     "inventory_color_sizes",
+    "inventory_colors",
     "login_attempts",
     "order_items",
     "order_lifecycle",
@@ -37,10 +37,11 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "sessions",
     "users",
   ]);
-  assert.ok(tables.every(({ table_collation }) => table_collation.startsWith("utf8mb4_")));
+  assert.ok(tables.every(({ tableCollation }) => tableCollation.startsWith("utf8mb4_")));
 
   const [foreignKeys] = await pool.query(`
-    SELECT kcu.table_name, kcu.column_name, kcu.referenced_table_name, rc.delete_rule
+    SELECT kcu.table_name AS tableName, kcu.column_name AS columnName,
+      kcu.referenced_table_name AS referencedTableName, rc.delete_rule AS deleteRule
     FROM information_schema.referential_constraints rc
     JOIN information_schema.key_column_usage kcu
       ON kcu.constraint_schema = rc.constraint_schema
@@ -49,29 +50,29 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     WHERE rc.constraint_schema = DATABASE()
     ORDER BY kcu.table_name, kcu.column_name`);
   assert.deepEqual(foreignKeys, [
-    { table_name: "admin_profiles", column_name: "user_id", referenced_table_name: "users", delete_rule: "CASCADE" },
-    { table_name: "inventory_colors", column_name: "inventory_id", referenced_table_name: "inventory", delete_rule: "CASCADE" },
-    { table_name: "inventory_color_sizes", column_name: "color_id", referenced_table_name: "inventory_colors", delete_rule: "CASCADE" },
-    { table_name: "order_items", column_name: "order_id", referenced_table_name: "orders", delete_rule: "RESTRICT" },
-    { table_name: "order_lifecycle", column_name: "order_id", referenced_table_name: "orders", delete_rule: "CASCADE" },
-    { table_name: "order_lifecycle", column_name: "updated_by", referenced_table_name: "users", delete_rule: "RESTRICT" },
-    { table_name: "orders", column_name: "user_id", referenced_table_name: "users", delete_rule: "RESTRICT" },
-    { table_name: "sessions", column_name: "user_id", referenced_table_name: "users", delete_rule: "CASCADE" },
+    { tableName: "admin_profiles", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
+    { tableName: "inventory_color_sizes", columnName: "color_id", referencedTableName: "inventory_colors", deleteRule: "CASCADE" },
+    { tableName: "inventory_colors", columnName: "inventory_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
+    { tableName: "order_items", columnName: "order_id", referencedTableName: "orders", deleteRule: "RESTRICT" },
+    { tableName: "order_lifecycle", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
+    { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
+    { tableName: "orders", columnName: "user_id", referencedTableName: "users", deleteRule: "RESTRICT" },
+    { tableName: "sessions", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
   ]);
 
   const [indexes] = await pool.query(`
-    SELECT table_name, index_name
+    SELECT table_name AS tableName, index_name AS indexName
     FROM information_schema.statistics
     WHERE table_schema = DATABASE()
       AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_items_order', 'orders_customer_history', 'orders_history')
     GROUP BY table_name, index_name
     ORDER BY table_name, index_name`);
   assert.deepEqual(indexes, [
-    { table_name: "inventory_colors", index_name: "inventory_colors_item" },
-    { table_name: "order_items", index_name: "order_items_order" },
-    { table_name: "orders", index_name: "orders_customer_history" },
-    { table_name: "orders", index_name: "orders_history" },
-    { table_name: "sessions", index_name: "sessions_user_id" },
+    { tableName: "inventory_colors", indexName: "inventory_colors_item" },
+    { tableName: "order_items", indexName: "order_items_order" },
+    { tableName: "orders", indexName: "orders_customer_history" },
+    { tableName: "orders", indexName: "orders_history" },
+    { tableName: "sessions", indexName: "sessions_user_id" },
   ]);
 
   const [bigint] = await pool.query("SELECT CAST(9007199254740993 AS UNSIGNED) AS value");
@@ -92,7 +93,7 @@ test("MySQL down migration is restricted to an explicit test database", async ()
     const [tables] = await connection.query(
       "SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema = DATABASE()",
     );
-    assert.equal(tables[0].count, 0);
+    assert.equal(tables[0].count, "0");
   } finally {
     connection.release();
     await database.runMigrations(pool);
