@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, parseRegistrationInput } from "../lib/auth.ts";
-import { getDatabase } from "../lib/auth-server.ts";
+import { getDatabase } from "../lib/database.ts";
 
 const input = parseRegistrationInput({
   fullName: process.env.ADMIN_NAME,

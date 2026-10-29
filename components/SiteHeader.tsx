@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { MouseEvent } from "react";
 import { Icon } from "./Icon";
+import { NavigationSidebar } from "./NavigationSidebar";
 
 type SiteHeaderProps = {
   cartCount: number;
@@ -20,24 +21,29 @@ export function SiteHeader({
   searchExpanded,
 }: SiteHeaderProps) {
   function chooseGender(event: MouseEvent<HTMLAnchorElement>, gender: string) {
-    if (!onGenderChange) return;
+    if (!onGenderChange || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onGenderChange(gender);
+    window.history.replaceState(null, "", event.currentTarget.href);
+    document.getElementById("collection")?.scrollIntoView();
   }
 
   return (
     <>
       <div className="announcement">
-        <span>GOOD DAYS START WITH GOOD BASICS.</span>
+        <span>Trang phục cho những ngày là chính mình.</span>
         <span>
           Miễn phí giao hàng cho đơn từ 699K <span aria-hidden="true">↗</span>
         </span>
       </div>
       <header className="site-header">
         <div className="header">
-          <Link href="/" className="wordmark" aria-label="FORME — Trang chủ">
-            forme<span>®</span>
-          </Link>
+          <div className="header-brand">
+            <NavigationSidebar />
+            <Link href="/" className="wordmark" aria-label="FORME — Trang chủ">
+              forme<span>®</span>
+            </Link>
+          </div>
           <nav className="navigation" aria-label="Danh mục chính">
             <Link
               href="/#collection"
@@ -47,14 +53,14 @@ export function SiteHeader({
               Khám phá
             </Link>
             <Link
-              href="/#collection"
+              href="/?gender=Nữ#collection"
               className={activeGender === "Nữ" ? "active" : ""}
               onClick={(event) => chooseGender(event, "Nữ")}
             >
               Nữ
             </Link>
             <Link
-              href="/#collection"
+              href="/?gender=Nam#collection"
               className={activeGender === "Nam" ? "active" : ""}
               onClick={(event) => chooseGender(event, "Nam")}
             >

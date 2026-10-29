@@ -14,6 +14,8 @@ export type Product = {
   care?: string;
   colorImages?: Record<string, string>;
   colorHexes?: Record<string, string>;
+  colorQuantities?: Record<string, number>;
+  colorSizeQuantities?: Record<string, Record<string, number>>;
 };
 
 const photo = (id: string) =>
@@ -157,6 +159,15 @@ export function productImage(product: Product, color: string) {
   return product.colorImages?.[color] || product.image;
 }
 
+export function productSizes(product: Product, color: string) {
+  return product.colorSizeQuantities ? product.sizes.filter(size => Object.hasOwn(product.colorSizeQuantities?.[color] || {}, size)) : product.sizes;
+}
+
+export function productStock(product: Product, color: string, size?: string) {
+  if (size !== undefined && product.colorSizeQuantities) return product.colorSizeQuantities[color]?.[size] ?? 0;
+  return product.colorQuantities ? product.colorQuantities[color] ?? 0 : product.quantity ?? Infinity;
+}
+
 export function readCart(raw: string | null, catalog: Product[] = products): CartItem[] {
   try {
     const value: unknown = JSON.parse(raw ?? "[]");
@@ -173,8 +184,9 @@ export function readCart(raw: string | null, catalog: Product[] = products): Car
         item.quantity > 10
       )
         return cart;
-      const others = cart.filter((entry) => entry.productId === product.id && !sameItem(entry, item)).reduce((sum, entry) => sum + entry.quantity, 0);
-      return changeQuantity(cart, item, item.quantity, Math.max(0, (product.quantity ?? Infinity) - others));
+      if (product.colorSizeQuantities) return changeQuantity(cart, item, item.quantity, productStock(product, item.color, item.size));
+      const others = cart.filter((entry) => entry.productId === product.id && (!product.colorQuantities || entry.color === item.color) && !sameItem(entry, item)).reduce((sum, entry) => sum + entry.quantity, 0);
+      return changeQuantity(cart, item, item.quantity, Math.max(0, productStock(product, item.color) - others));
     }, []);
   } catch {
     return [];

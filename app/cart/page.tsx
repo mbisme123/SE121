@@ -1,16 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { loadPending } from "../../lib/cart-recovery";
 import { Icon } from "../../components/Icon";
 import { SiteHeader } from "../../components/SiteHeader";
 import { useCart } from "../../components/use-cart";
-import { changeQuantity, money, productImage, sameItem } from "../../lib/catalog";
+import { CheckoutForm } from "../../components/CheckoutForm";
+import type { OrderReceipt } from "../../lib/orders";
+import { changeQuantity, money, productImage, productStock, sameItem } from "../../lib/catalog";
 
 export default function CartPage() {
-  const { cart, setCart, products, loading, error, retry } = useCart();
+  const { cart, setCart, products, loading, error, retry, userId } = useCart();
   const [checkoutVisible, setCheckoutVisible] = useState(false);
-  const [checkoutDone, setCheckoutDone] = useState(false);
+  const [checkoutDone, setCheckoutDone] = useState<OrderReceipt | null>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  useEffect(() => {
+    setCheckoutDone(null);
+    let recovery = false;
+    if (userId) {
+      try { recovery = loadPending(window.sessionStorage, userId).status !== "none"; }
+      catch { recovery = true; }
+    }
+    setCheckoutVisible(recovery);
+  }, [userId]);
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = cart.reduce(
     (sum, item) =>
@@ -26,7 +39,6 @@ export default function CartPage() {
       <SiteHeader cartCount={count} />
       <main className="cart-page">
         <div className="page-heading">
-          <p className="eyebrow">YOUR GOOD PICKS</p>
           <h1>
             Giỏ hàng <span>({count})</span>
           </h1>
@@ -34,7 +46,7 @@ export default function CartPage() {
 
         {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
         {loading && <p role="status">Đang cập nhật giỏ hàng từ kho…</p>}
-        {!loading && !error && cart.length === 0 ? (
+        {!loading && !error && cart.length === 0 && !checkoutVisible ? (
           <div className="empty-state cart-empty">
             <Icon name="bag" size={45} />
             <h2>Giỏ hàng đang chờ bạn</h2>
@@ -56,7 +68,6 @@ export default function CartPage() {
                   const product = products.find(
                     (entry) => entry.id === item.productId,
                   )!;
-                  const stockInCart = cart.filter((entry) => entry.productId === product.id).reduce((sum, entry) => sum + entry.quantity, 0);
                   return (
                     <article
                       className="cart-item"
@@ -71,6 +82,7 @@ export default function CartPage() {
                         <strong>{money(product.price)}</strong>
                         <div className="quantity-control">
                           <button
+                            disabled={checkoutBusy}
                             aria-label={`Giảm số lượng ${product.name} ${item.size} ${item.color}`}
                             onClick={() =>
                               setCart((current) =>
@@ -82,11 +94,11 @@ export default function CartPage() {
                           </button>
                           <span aria-label="Số lượng">{item.quantity}</span>
                           <button
-                            disabled={item.quantity >= 10 || stockInCart >= (product.quantity ?? 10) || loading || !!error}
+                            disabled={checkoutBusy || item.quantity >= 10 || item.quantity >= productStock(product, item.color, item.size) || loading || !!error}
                             aria-label={`Tăng số lượng ${product.name} ${item.size} ${item.color}`}
                             onClick={() =>
                               setCart((current) =>
-                                changeQuantity(current, item, 1, Math.max(0, (product.quantity ?? 10) - stockInCart + item.quantity)),
+                                changeQuantity(current, item, 1, productStock(product, item.color, item.size)),
                               )
                             }
                           >
@@ -95,6 +107,7 @@ export default function CartPage() {
                         </div>
                       </div>
                       <button
+                        disabled={checkoutBusy}
                         className="icon-button remove-item"
                         aria-label={`Xóa ${product.name} ${item.size} ${item.color}`}
                         onClick={() =>
@@ -127,111 +140,56 @@ export default function CartPage() {
               </div>
               <button
                 className="primary-button full-width"
-                disabled={loading || !!error}
+                disabled={checkoutBusy || loading || !!error}
                 onClick={() => {
-                  setCheckoutDone(false);
+                  setCheckoutDone(null);
                   setCheckoutVisible(true);
                 }}
               >
                 Tiếp tục đặt hàng <Icon name="arrow" />
               </button>
               <p className="demo-note">
-                Bản demo giao diện, chưa tạo đơn hay thu tiền.
+                Thanh toán tiền mặt khi nhận hàng.
               </p>
             </aside>
           </div>
         )}
 
-        {checkoutVisible && cart.length > 0 && (
+        {checkoutVisible && (
           <section
             className="checkout cart-checkout"
             aria-labelledby="checkout-title"
           >
             <button
+              disabled={checkoutBusy}
               className="icon-button checkout-close"
               aria-label="Đóng thông tin giao hàng"
               onClick={() => setCheckoutVisible(false)}
             >
               <Icon name="close" />
             </button>
-            <p className="eyebrow">ONE MORE STEP</p>
             <h2 id="checkout-title">
               {checkoutDone
-                ? "Bạn đã xem hết luồng mua hàng!"
+                ? "Đặt hàng thành công!"
                 : "Thông tin giao hàng"}
             </h2>
             {checkoutDone ? (
               <div className="checkout-success" role="status">
                 <Icon name="check" size={42} />
                 <p>
-                  Đây là bản xem trước. Không có đơn hàng được tạo, thông tin
-                  không được gửi đi và bạn chưa thanh toán.
+                  Mã đơn: {checkoutDone.id}
                 </p>
+                <p>Bạn sẽ thanh toán <strong>{money(checkoutDone.total)}</strong> bằng tiền mặt khi nhận hàng.</p>
                 <Link className="primary-button" href="/#collection">
                   Tiếp tục khám phá <Icon name="arrow" />
                 </Link>
               </div>
             ) : (
-              <>
-                <p className="demo-note">
-                  Bản xem trước — vui lòng dùng thông tin mẫu.
-                </p>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setCheckoutDone(true);
-                  }}
-                >
-                  <label>
-                    Họ và tên
-                    <input
-                      name="name"
-                      autoComplete="name"
-                      placeholder="Nguyễn Minh An"
-                      required
-                      maxLength={100}
-                    />
-                  </label>
-                  <label>
-                    Số điện thoại
-                    <input
-                      name="phone"
-                      type="tel"
-                      autoComplete="tel"
-                      placeholder="0901234567"
-                      pattern="[0-9+ ()-]{9,15}"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Địa chỉ giao hàng
-                    <input
-                      name="address"
-                      autoComplete="street-address"
-                      placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
-                      required
-                      maxLength={250}
-                    />
-                  </label>
-                  <div className="preview-payment">
-                    <Icon name="bag" />
-                    <div>
-                      <strong>Chuyển khoản ngân hàng</strong>
-                      <p>
-                        Sẽ được tích hợp khi có backend. Chưa có QR thanh toán
-                        thật.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="checkout-total">
-                    <span>Tổng cộng dự kiến</span>
-                    <strong>{money(subtotal + shipping)}</strong>
-                  </div>
-                  <button className="primary-button full-width" type="submit">
-                    Hoàn tất bản xem trước <Icon name="arrow" />
-                  </button>
-                </form>
-              </>
+              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} total={subtotal + shipping} disabled={loading || !!error} onBusyChange={setCheckoutBusy} onStockConflict={retry} onSuccess={(order) => {
+                setCheckoutDone(order);
+                setCart([]);
+                retry();
+              }} />
             )}
           </section>
         )}

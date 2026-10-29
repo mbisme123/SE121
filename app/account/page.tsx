@@ -21,7 +21,7 @@ export default function AccountPage() {
       .then((response) => response.json())
       .then((body) => {
         const nextUser = body.data?.user ?? null;
-        if (nextUser?.role === "ADMIN") window.location.replace("/admin");
+        if (nextUser) window.location.replace(nextUser.role === "ADMIN" ? "/admin" : "/#collection");
         else setUser(nextUser);
       })
       .catch(() => {})
@@ -55,6 +55,10 @@ export default function AccountPage() {
         window.location.assign("/admin");
         return;
       }
+      if (mode === "login") {
+        window.location.replace("/#collection");
+        return;
+      }
       setUser(body.data.user);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể xử lý yêu cầu.");
@@ -83,13 +87,12 @@ export default function AccountPage() {
       <main className="account-page">
         <div className="account-visual" aria-hidden="true">
           <img
-            src="https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=1100&q=85"
+            src="/images/forme-green.webp"
             alt=""
           />
-          <p>EVERYDAY, YOUR WAY.</p>
+          <p>Mặc theo cách của bạn.</p>
         </div>
         <section className="auth-panel" aria-labelledby="account-title">
-          <p className="eyebrow">WELCOME TO FORME</p>
           <h1 id="account-title">
             {mode === "login" ? "Chào bạn trở lại." : "Tạo tài khoản."}
           </h1>

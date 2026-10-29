@@ -5,11 +5,14 @@ import Link from "next/link";
 import { Icon } from "../components/Icon";
 import { SiteHeader } from "../components/SiteHeader";
 import { useCart } from "../components/use-cart";
+import { normalizeInventorySearch } from "../lib/inventory";
 import {
   categories,
   changeQuantity,
   money,
   productImage,
+  productStock,
+  productSizes,
   swatches,
   type Product,
 } from "../lib/catalog";
@@ -65,10 +68,41 @@ export default function Storefront() {
   const { cart, setCart, products, loading, error, retry } = useCart();
   const [notice, setNotice] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const revealed = useRef(new WeakSet<Element>());
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (preference.matches) return;
+    const animations: Animation[] = [];
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || revealed.current.has(entry.target)) continue;
+        revealed.current.add(entry.target);
+        observer.unobserve(entry.target);
+        animations.push(entry.target.animate([
+          { opacity: 0, transform: "translateY(18px)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ], { duration: 480, delay: Number((entry.target as HTMLElement).dataset.reveal || 0), easing: "cubic-bezier(0.23, 1, 0.32, 1)" }));
+      }
+    }, { threshold: 0.12 });
+    document.querySelectorAll("[data-reveal]").forEach(element => observer.observe(element));
+    const reduceMotion = () => { if (preference.matches) { observer.disconnect(); animations.forEach(animation => animation.cancel()); } };
+    preference.addEventListener("change", reduceMotion);
+    return () => { observer.disconnect(); animations.forEach(animation => animation.cancel()); preference.removeEventListener("change", reduceMotion); };
+  }, [products]);
+
+  useEffect(() => {
+    const requestedGender = new URLSearchParams(window.location.search).get("gender");
+    if (requestedGender === "Nam" || requestedGender === "Nữ") setGender(requestedGender);
+  }, []);
 
   useEffect(() => {
     setSelected((current) => current ? products.find((product) => product.id === current.id) || null : null);
   }, [products]);
+  useEffect(() => {
+    if (selected && (!selected.colors.includes(color) || !productSizes(selected, color).includes(size)))
+      chooseColor(selected, selected.colors.includes(color) ? color : selected.colors[0]);
+  }, [selected, color, size]);
 
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
@@ -85,9 +119,7 @@ export default function Storefront() {
       (p) =>
         (category === "Tất cả" || p.category === category) &&
         (gender === "Tất cả" || p.gender === "Unisex" || p.gender === gender) &&
-        p.name
-          .toLocaleLowerCase("vi")
-          .includes(query.trim().toLocaleLowerCase("vi")),
+        normalizeInventorySearch(p.name).includes(normalizeInventorySearch(query)),
     )
     .sort((a, b) =>
       sort === "low"
@@ -97,8 +129,9 @@ export default function Storefront() {
           : 0,
     );
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const stockInCart = selected ? cart.filter((item) => item.productId === selected.id).reduce((sum, item) => sum + item.quantity, 0) : 0;
-  const outOfStock = selected && stockInCart >= (selected.quantity ?? 10);
+  const stockInCart = selected ? cart.filter((item) => item.productId === selected.id && item.color === color && item.size === size).reduce((sum, item) => sum + item.quantity, 0) : 0;
+  const selectedStock = selected ? productStock(selected, color, size) : 0;
+  const outOfStock = selected && stockInCart >= selectedStock;
   const variantAtLimit =
     selected &&
     cart.some(
@@ -111,8 +144,13 @@ export default function Storefront() {
 
   function openProduct(product: Product) {
     setSelected(product);
-    setSize(product.sizes.includes("M") ? "M" : product.sizes[0]);
-    setColor(product.colors[0]);
+    chooseColor(product, product.colors.find((entry) => productStock(product, entry) > 0) || product.colors[0]);
+  }
+
+  function chooseColor(product: Product, nextColor: string) {
+    const available = productSizes(product, nextColor);
+    setColor(nextColor);
+    setSize(available.includes("M") && productStock(product, nextColor, "M") > 0 ? "M" : available.find(entry => productStock(product, nextColor, entry) > 0) || available[0] || "");
   }
   function navigateCollection(nextGender: string) {
     setGender(nextGender);
@@ -121,7 +159,16 @@ export default function Storefront() {
   }
   function resetFilters() {
     navigateCollection("Tất cả");
+    window.history.replaceState(null, "", "/#collection");
   }
+
+  const heroLooks: { name: string; image: string; product?: Product }[] = products.length
+    ? products.slice(0, 3).map(product => ({ name: product.name, image: product.image, product }))
+    : [
+      { name: "Những món đồ cơ bản", image: "/images/forme-white.webp" },
+      { name: "Một chút sắc màu", image: "/images/forme-pink.webp" },
+      { name: "Thoải mái mỗi ngày", image: "/images/forme-green.webp" },
+    ];
 
   return (
     <>
@@ -160,63 +207,43 @@ export default function Storefront() {
         </form>
       )}
 
-      <main>
+      <main className="storefront">
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-copy">
-            <p className="eyebrow">
-              <span className="dot" /> THE EVERYDAY COLLECTION / 2026
-            </p>
-            <h1 id="hero-title">
-              Ít cầu kỳ.
+            <h1 id="hero-title" data-reveal="0">
+              Chất riêng.
               <br />
-              Nhiều chất riêng.
+              Mỗi ngày.
             </h1>
-            <p className="hero-description">
-              Những món đồ bạn muốn mặc mỗi ngày.
-              <br />
-              Tối giản trong thiết kế, thoải mái theo cách của bạn.
+            <p className="hero-description" data-reveal="60">
+              Trang phục tối giản cho nam và nữ. Dễ mặc, dễ phối, thoải mái theo cách của bạn.
             </p>
             <a
               className="primary-button"
               href="#collection"
               onClick={resetFilters}
+              data-reveal="120"
             >
               Khám phá bộ sưu tập <Icon name="arrow" />
             </a>
-            <div className="hero-note">
-              <span className="small-star" aria-hidden="true">
-                ✳
-              </span>
-              <span>
-                Made for real life.
-                <br />
-                <strong>Styled by you.</strong>
-              </span>
-            </div>
+            <p className="hero-note" data-reveal="180">Chọn màu. Chọn size. Là chính mình.</p>
           </div>
-          <div className="hero-image">
-            <img
-              src="https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=1400&q=90"
-              alt="Phong cách thời trang thoải mái cho những ngày dạo phố"
-              fetchPriority="high"
-            />
-            <span className="image-caption">YOUR EVERYDAY, REDEFINED.</span>
-            <div className="collection-stamp">
-              NEW
-              <br />
-              SEASON<span>01 / 26</span>
-            </div>
+          <div className="hero-image" aria-label="Trang phục FORME">
+            {heroLooks.map((look, index) => <button className="hero-look" key={look.image} data-reveal={String(index * 60)}
+              aria-label={`Khám phá ${look.name}`} onClick={() => {
+                if (look.product) openProduct(look.product);
+                else { resetFilters(); document.getElementById("collection")?.scrollIntoView(); }
+              }}>
+              <img src={look.image} alt={look.name} fetchPriority={index === 0 ? "high" : "auto"} />
+              <span>{look.name}<Icon name="arrow" size={18} /></span>
+            </button>)}
           </div>
         </section>
 
         <div className="brand-strip" aria-label="Cam kết FORME">
-          <span>THOẢI MÁI MỖI NGÀY</span>
-          <span aria-hidden="true">✳</span>
-          <span>CHẤT LIỆU ĐƯỢC CHỌN LỌC</span>
-          <span aria-hidden="true">✳</span>
-          <span>PHONG CÁCH LÀ CHÍNH BẠN</span>
-          <span aria-hidden="true">✳</span>
-          <span>LESS, BUT BETTER.</span>
+          <span>Thoải mái mỗi ngày</span>
+          <span>Chất liệu chọn lọc</span>
+          <span>Phong cách của bạn</span>
         </div>
 
         <section
@@ -224,9 +251,8 @@ export default function Storefront() {
           className="collection"
           aria-labelledby="collection-title"
         >
-          <div className="section-heading">
+          <div className="section-heading" data-reveal="0">
             <div>
-              <p className="eyebrow">THE GOOD STUFF</p>
               <h2 id="collection-title">
                 {gender !== "Tất cả"
                   ? `Dành cho ${gender.toLowerCase()}.`
@@ -272,8 +298,8 @@ export default function Storefront() {
           {loading && <p role="status">Đang tải sản phẩm từ kho…</p>}
           {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
           <div className="product-grid" aria-busy={loading}>
-            {visible.map((product) => (
-              <article className="product-card" key={product.id}>
+            {visible.map((product, index) => (
+              <article className="product-card" key={product.id} data-reveal={String(index % 3 * 60)}>
                 <div className="product-image">
                   <button
                     className="product-photo-button"
@@ -341,25 +367,19 @@ export default function Storefront() {
           )}
         </section>
 
-        <section id="story" className="story">
-          <div className="story-visual">
+        <section id="story" className="story" aria-labelledby="story-title">
+          <div className="story-visual" data-reveal="0">
             <img
-              src="https://images.unsplash.com/photo-1445205170230-053b83016050?auto=format&fit=crop&w=1000&q=85"
-              alt="Những trang phục cơ bản được chọn lọc trong tủ đồ"
+              src="/images/forme-pink.webp"
+              alt="Áo thun FORME màu hồng, thiết kế dễ phối cho mỗi ngày"
               loading="lazy"
             />
-            <span>
-              FEWER PIECES.
-              <br />
-              MORE POSSIBILITIES.
-            </span>
           </div>
-          <div className="story-copy">
-            <p className="eyebrow">THE FORME PHILOSOPHY</p>
-            <h2>
-              Không cần nhiều.
+          <div className="story-copy" data-reveal="60">
+            <h2 id="story-title">
+              Tủ đồ gọn.
               <br />
-              Chỉ cần <em>đúng bạn.</em>
+              Ngày nhẹ hơn.
             </h2>
             <p>
               Chúng tôi tin một tủ đồ tốt bắt đầu từ những món đồ đơn giản. Phom
@@ -378,17 +398,14 @@ export default function Storefront() {
 
         <section className="benefits" aria-label="Thông tin mua sắm">
           <div>
-            <span className="benefit-number">01</span>
             <h3>Chọn ít, mặc nhiều</h3>
             <p>Những thiết kế cơ bản, dễ phối mỗi ngày.</p>
           </div>
           <div>
-            <span className="benefit-number">02</span>
             <h3>Thoải mái là ưu tiên</h3>
             <p>Phom dáng tự nhiên, chuyển động tự do.</p>
           </div>
           <div>
-            <span className="benefit-number">03</span>
             <h3>Giao hàng miễn phí</h3>
             <p>Áp dụng cho đơn hàng từ 699.000đ.</p>
           </div>
@@ -410,7 +427,7 @@ export default function Storefront() {
         </div>
         <div className="footer-bottom">
           <span>© 2026 FORME. Một chút tối giản, rất nhiều bạn.</span>
-          <span>Giao diện demo · Chưa hỗ trợ mua hàng thật</span>
+          <span>Thanh toán tiền mặt khi nhận hàng</span>
           <a href="#">Về đầu trang ↑</a>
         </div>
       </footer>
@@ -422,12 +439,13 @@ export default function Storefront() {
         >
           <div className="product-detail">
             <img
+              key={`${selected.id}-${color}`}
               className="detail-photo"
               src={productImage(selected, color)}
               alt={`${selected.name} — ${color}`}
             />
             <div className="detail-copy">
-              <p className="eyebrow">
+              <p className="detail-category">
                 {selected.category} / {selected.gender}
               </p>
               <h2>{selected.name}</h2>
@@ -438,7 +456,7 @@ export default function Storefront() {
               <p className="detail-description">
                 <strong>Vải may:</strong> {selected.fabric}
                 <br /><strong>Lưu ý sử dụng:</strong> {selected.care}
-                <br />{selected.quantity === 0 ? "Hết hàng" : `Còn ${selected.quantity} sản phẩm trong kho`}
+                <br />{selectedStock === 0 ? `Màu ${color}, size ${size} đã hết hàng` : `Màu ${color}, size ${size}: còn ${selectedStock} sản phẩm trong kho`}
               </p>
               <fieldset>
                 <legend>
@@ -453,10 +471,10 @@ export default function Storefront() {
                       className={
                         color === entry ? "color-option chosen" : "color-option"
                       }
-                      onClick={() => setColor(entry)}
+                      onClick={() => chooseColor(selected, entry)}
                     >
                       <span style={{ background: selected.colorHexes?.[entry] || swatches[entry] }} />
-                      {entry}
+                      {entry}{productStock(selected, entry) === 0 && " (hết hàng)"}
                     </button>
                   ))}
                 </div>
@@ -466,11 +484,13 @@ export default function Storefront() {
                   Kích cỡ: <strong>{size}</strong>
                 </legend>
                 <div className="size-options">
-                  {selected.sizes.map((entry) => (
+                  {productSizes(selected, color).map((entry) => (
                     <button
                       key={entry}
                       className={size === entry ? "chosen" : ""}
                       aria-pressed={size === entry}
+                      disabled={productStock(selected, color, entry) === 0}
+                      title={productStock(selected, color, entry) === 0 ? `Size ${entry} hết hàng` : `Size ${entry}`}
                       onClick={() => setSize(entry)}
                     >
                       {entry}
@@ -485,21 +505,21 @@ export default function Storefront() {
               </p>
               <button
                 className="primary-button full-width"
-                disabled={!!variantAtLimit || !!outOfStock || loading || !!error || !selected.colors.includes(color)}
+                disabled={!!variantAtLimit || !!outOfStock || loading || !!error || !selected.colors.includes(color) || !productSizes(selected, color).includes(size)}
                 onClick={() => {
                   setCart((current) =>
                     changeQuantity(
                       current,
                       { productId: selected.id, size, color, quantity: 1 },
                       1,
-                      Math.max(0, (selected.quantity ?? 10) - stockInCart + (cart.find((item) => item.productId === selected.id && item.size === size && item.color === color)?.quantity || 0)),
+                      selectedStock,
                     ),
                   );
                   setNotice(`Đã thêm ${selected.name} vào giỏ hàng`);
                   setSelected(null);
                 }}
               >
-                {selected.quantity === 0 ? "Hết hàng" : outOfStock ? "Đã đạt số lượng trong kho" : variantAtLimit ? "Đã đạt tối đa 10 món" : "Thêm vào giỏ hàng"}{" "}
+                {selectedStock === 0 ? "Size này đã hết hàng" : outOfStock ? "Đã đạt số lượng size này" : variantAtLimit ? "Đã đạt tối đa 10 món" : "Thêm vào giỏ hàng"}{" "}
                 <Icon name="plus" />
               </button>
               <p className="detail-note">

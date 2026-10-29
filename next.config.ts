@@ -15,6 +15,8 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/api/admin/reports/sales/pdf": ["./assets/fonts/*"] },
   experimental: { cpus: 1, workerThreads: true },
   async headers() {
     return [

@@ -13,7 +13,17 @@ test-results/
 tmp/
 .archify/
 data/
-tests/
-tasks/plan.md
-tasks/todo.md
+project-support/tasks/plan.md
+project-support/tasks/todo.md
 AGENTS.md
+
+# Playwright
+/project-support/playwright-report/
+/project-support/blob-report/
+/project-support/playwright/.cache/
+/project-support/playwright/.auth/
+
+# Local documentation and agent configuration
+/project-support/
+/.codex/
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
