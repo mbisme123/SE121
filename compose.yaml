@@ -1,0 +1,21 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: forme_test
+      MYSQL_USER: forme
+      MYSQL_PASSWORD: forme_dev
+      MYSQL_ROOT_PASSWORD: forme_root_dev
+    ports:
+      - "3306:3306"
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uforme", "-pforme_dev"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - forme_mysql:/var/lib/mysql
+
+volumes:
+  forme_mysql:
