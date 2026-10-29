@@ -8,7 +8,7 @@ if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is required for destruc
 
 const { requireTestDatabaseUrl, resetTestDatabase, testAccounts } = await import("../../scripts/prepare-test-db.mjs");
 const { verifyPassword } = await import("../../lib/auth.ts");
-const pool = createPool({ uri: testDatabaseUrl, supportBigNumbers: true, bigNumberStrings: true });
+const pool = createPool({ uri: requireTestDatabaseUrl(), supportBigNumbers: true, bigNumberStrings: true });
 
 after(() => pool.end());
 
@@ -22,6 +22,13 @@ test("test database URL is explicit, isolated, and limited to safe suffixes", ()
     () => requireTestDatabaseUrl({
       DATABASE_URL: "mysql://user:pass@localhost/forme_test",
       TEST_DATABASE_URL: "mysql://user:pass@localhost/forme_test",
+    }),
+    /must target a database separate from DATABASE_URL/,
+  );
+  assert.throws(
+    () => requireTestDatabaseUrl({
+      DATABASE_URL: "mysql://user:pass@localhost/forme_dev",
+      TEST_DATABASE_URL: "mysql://user:pass@localhost:3306/forme_dev",
     }),
     /must target a database separate from DATABASE_URL/,
   );
@@ -109,4 +116,24 @@ test("MySQL fixtures are deterministic and preserve reference totals", async () 
   );
   assert.equal(restored[0].quantity, 10);
   assert.equal(await count("orders"), 24);
+});
+
+test("fixture failure rolls back clearing the previous baseline", async () => {
+  await pool.query("DROP TABLE IF EXISTS fixture_reset_guard");
+  await pool.query(`CREATE TABLE fixture_reset_guard (
+    user_id VARCHAR(191) PRIMARY KEY,
+    CONSTRAINT fixture_reset_guard_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+  await pool.execute("INSERT INTO fixture_reset_guard (user_id) VALUES (?)", [testAccounts[1].id]);
+  const [beforeOrders] = await pool.query("SELECT COUNT(*) AS n FROM orders");
+  const [beforeUsers] = await pool.query("SELECT COUNT(*) AS n FROM users");
+  try {
+    await assert.rejects(resetTestDatabase(), error => error.code === "ER_ROW_IS_REFERENCED_2");
+    const [afterOrders] = await pool.query("SELECT COUNT(*) AS n FROM orders");
+    const [afterUsers] = await pool.query("SELECT COUNT(*) AS n FROM users");
+    assert.equal(Number(afterOrders[0].n), Number(beforeOrders[0].n));
+    assert.equal(Number(afterUsers[0].n), Number(beforeUsers[0].n));
+  } finally {
+    await pool.query("DROP TABLE IF EXISTS fixture_reset_guard");
+  }
 });

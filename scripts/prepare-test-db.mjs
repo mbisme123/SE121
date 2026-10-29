@@ -18,14 +18,14 @@ function databaseTarget(value) {
   const url = new URL(value);
   const database = decodeURIComponent(url.pathname.slice(1));
   if (!database) throw new Error("TEST_DATABASE_URL must include a database name");
-  return { database, target: `${url.protocol}//${url.hostname}:${url.port}/${database}` };
+  return database;
 }
 
 export function requireTestDatabaseUrl(env = process.env) {
   if (!env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required");
-  const test = databaseTarget(env.TEST_DATABASE_URL);
-  if (!/_(?:test|dev)$/.test(test.database)) throw new Error("TEST_DATABASE_URL database name must end in _test or _dev");
-  if (env.DATABASE_URL && databaseTarget(env.DATABASE_URL).target === test.target) {
+  const testDatabase = databaseTarget(env.TEST_DATABASE_URL);
+  if (!/_(?:test|dev)$/.test(testDatabase)) throw new Error("TEST_DATABASE_URL database name must end in _test or _dev");
+  if (env.DATABASE_URL && databaseTarget(env.DATABASE_URL) === testDatabase) {
     throw new Error("TEST_DATABASE_URL must target a database separate from DATABASE_URL");
   }
   return env.TEST_DATABASE_URL;
