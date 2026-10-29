@@ -2,10 +2,10 @@ import { NextResponse } from "next/server.js";
 import { authService, stockAlertService } from "./backend.ts";
 import { cookieValue, error } from "./http.ts";
 
-export function stockAlertsGET(request: Request) {
+export async function stockAlertsGET(request: Request) {
   let response: Response;
   try {
-    const user = authService.session(cookieValue(request));
+    const user = await authService.session(cookieValue(request));
     if (!user) response = error("UNAUTHORIZED", "Vui lòng đăng nhập để xem cảnh báo kho.", 401);
     else if (user.role !== "ADMIN") response = error("FORBIDDEN", "Cảnh báo tồn kho chỉ dành cho quản trị viên.", 403);
     else {

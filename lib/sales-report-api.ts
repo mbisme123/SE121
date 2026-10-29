@@ -11,7 +11,7 @@ function failure(code: string, message: string, status: number) {
 }
 async function report(request: Request, pdf: boolean) {
   try {
-    const user = authService.session(cookieValue(request));
+    const user = await authService.session(cookieValue(request));
     if (!user) return failure("UNAUTHORIZED", "Vui lòng đăng nhập để xem báo cáo.", 401);
     if (user.role !== "ADMIN") return failure("FORBIDDEN", "Báo cáo chỉ dành cho quản trị viên.", 403);
     const filters = parseSalesFilters(new URL(request.url).searchParams, pdf);

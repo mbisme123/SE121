@@ -1,0 +1,153 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+
+if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required for MySQL auth tests");
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+
+const { createUserAsAdmin, login, logout, register, session } = await import("../../lib/auth-api.ts");
+const { createManagedUser, loginRetryAfter, recordLoginFailure } = await import("../../lib/auth-server.ts");
+const { getPool } = await import("../../lib/database.ts");
+const { hashPassword } = await import("../../lib/auth.ts");
+
+const pool = getPool();
+after(() => pool.end());
+await pool.execute("DELETE FROM login_attempts WHERE email_hash = ?", [createHash("sha256").update("blocked@gmail.com").digest("hex")]);
+await pool.execute("DELETE FROM users WHERE email IN (?, ?, ?, ?, ?)", ["an@gmail.com", "customer.guard@gmail.com", "root.admin@gmail.com", "new.admin@gmail.com", "managed.customer@gmail.com"]);
+
+const origin = "http://local.test";
+const password = "12345678";
+
+function request(path, body, cookie = "", requestOrigin = origin) {
+  return new Request(`${origin}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: requestOrigin,
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test("auth lifecycle creates only customers and uses an opaque HttpOnly session", async () => {
+  let response = await register(
+    request("/api/auth/register", {
+      fullName: "Nguyễn Minh An",
+      email: "AN@gmail.com",
+      password,
+      passwordConfirmation: password,
+      role: "ADMIN",
+    }),
+  );
+  assert.equal(response.status, 201);
+  assert.equal((await response.clone().json()).data.user.role, "CUSTOMER");
+  const setCookie = response.headers.get("set-cookie");
+  assert.match(setCookie, /^forme_session=[A-Za-z0-9_-]+;/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+  const cookie = setCookie.split(";")[0];
+
+  response = await session(new Request(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }));
+  assert.equal((await response.json()).data.user.email, "an@gmail.com");
+
+  response = await logout(request("/api/auth/logout", {}, cookie));
+  assert.equal(response.status, 200);
+  response = await session(new Request(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }));
+  assert.equal((await response.json()).data.user, null);
+
+  response = await login(request("/api/auth/login", { email: "AN@gmail.com", password }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.user.role, "CUSTOMER");
+});
+
+test("auth rejects cross-origin and duplicate registration without leaking internals", async () => {
+  let response = await login(
+    request("/api/auth/login", { email: "an@gmail.com", password }, "", "https://evil.test"),
+  );
+  assert.equal(response.status, 403);
+
+  response = await register(
+    request("/api/auth/register", {
+      fullName: "Nguyễn Minh An",
+      email: "an@gmail.com",
+      password,
+      passwordConfirmation: password,
+    }),
+  );
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), {
+    ok: false,
+    error: {
+      code: "REGISTER_FAILED",
+      message: "Không thể tạo tài khoản với thông tin này.",
+    },
+  });
+});
+
+test("login throttling blocks the eleventh failure for an account", async () => {
+  const email = "blocked@gmail.com";
+  for (let attempt = 0; attempt < 10; attempt += 1) await recordLoginFailure(email);
+  assert.ok((await loginRetryAfter(email)) > 0);
+});
+
+test("only an admin can create a managed account, and admin details remain private", async () => {
+  const newAdmin = {
+    fullName: "Admin Mới",
+    email: "new.admin@gmail.com",
+    password,
+    passwordConfirmation: password,
+    role: "ADMIN",
+    birthDate: "1994-04-19",
+    phone: "090 123 4567",
+    address: "12 Nguyễn Huệ, Quận 1",
+  };
+  let response = await createUserAsAdmin(request("/api/admin/users", newAdmin));
+  assert.equal(response.status, 401);
+
+  const customer = await register(request("/api/auth/register", {
+    fullName: "Khách Hàng",
+    email: "customer.guard@gmail.com",
+    password,
+    passwordConfirmation: password,
+  }));
+  const customerCookie = customer.headers.get("set-cookie").split(";")[0];
+  response = await createUserAsAdmin(request("/api/admin/users", newAdmin, customerCookie));
+  assert.equal(response.status, 403);
+
+  await createManagedUser({
+    fullName: "Admin Gốc",
+    email: "root.admin@gmail.com",
+    passwordHash: await hashPassword(password),
+    role: "ADMIN",
+    birthDate: "1990-01-01",
+    phone: "0900000000",
+    address: "1 Nguyễn Huệ, Quận 1",
+  });
+  const adminLogin = await login(request("/api/auth/login", { email: "root.admin@gmail.com", password }));
+  const adminCookie = adminLogin.headers.get("set-cookie").split(";")[0];
+
+  response = await createUserAsAdmin(request("/api/admin/users", newAdmin, adminCookie, "https://evil.test"));
+  assert.equal(response.status, 403);
+  response = await createUserAsAdmin(request("/api/admin/users", { ...newAdmin, birthDate: "2026-02-30" }, adminCookie));
+  assert.equal(response.status, 422);
+
+  response = await createUserAsAdmin(request("/api/admin/users", newAdmin, adminCookie));
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.data.user.role, "ADMIN");
+  assert.equal(body.data.user.passwordHash, undefined);
+  assert.equal(body.data.user.address, undefined);
+  const [[profile]] = await pool.execute("SELECT birth_date, phone, address FROM admin_profiles WHERE user_id = ?", [body.data.user.id]);
+  assert.deepEqual({ ...profile }, { birth_date: "1994-04-19", phone: "0901234567", address: newAdmin.address });
+  response = await login(request("/api/auth/login", { email: newAdmin.email, password }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.user.role, "ADMIN");
+
+  response = await createUserAsAdmin(request("/api/admin/users", newAdmin, adminCookie));
+  assert.equal(response.status, 409);
+
+  response = await createUserAsAdmin(request("/api/admin/users", { ...newAdmin, email: "managed.customer@gmail.com", role: "CUSTOMER", birthDate: "", phone: "", address: "" }, adminCookie));
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).data.user.role, "CUSTOMER");
+});

@@ -7,7 +7,7 @@ type Context = { params: Promise<{ id: string }> };
 async function update(request: Request, context: Context, admin: boolean) {
   try {
     if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-    const actor = authService.session(cookieValue(request));
+    const actor = await authService.session(cookieValue(request));
     if (!actor) return error("UNAUTHORIZED", "Vui lòng đăng nhập để cập nhật đơn.", 401);
     if (actor.role !== (admin ? "ADMIN" : "CUSTOMER")) return error("FORBIDDEN", "Bạn không có quyền cập nhật đơn này.", 403);
     const { id } = await context.params;

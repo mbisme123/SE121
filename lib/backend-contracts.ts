@@ -4,6 +4,7 @@ import type { OrderInput, OrderReceipt } from "./orders.ts";
 import type { HistoryScope, HistoryFilters, OrderHistoryPage, OrderHistoryDetail, OrderCustomer } from "./order-history.ts";
 import type { SalesSnapshot } from "./sales-reports.ts";
 import type { StockAlertPage } from "./stock-alerts.ts";
+import type { PoolConnection } from "mysql2/promise";
 
 export interface StockAlertReader { list(page: number): StockAlertPage; }
 
@@ -32,18 +33,18 @@ export type ManagedUserRecord = { fullName: string; email: string; passwordHash:
 export class DuplicateEmailError extends Error {}
 
 export interface UserRepository {
-  createCustomer(input: { fullName: string; email: string; passwordHash: string }): PublicUser;
-  createManaged(input: ManagedUserRecord): PublicUser;
-  findCredentials(email: string): CredentialUser | undefined;
+  createCustomer(input: { fullName: string; email: string; passwordHash: string }, connection?: PoolConnection): Promise<PublicUser>;
+  createManaged(input: ManagedUserRecord, connection?: PoolConnection): Promise<PublicUser>;
+  findCredentials(email: string, connection?: PoolConnection): Promise<CredentialUser | undefined>;
 }
 export interface SessionRepository {
-  create(userId: string): string;
-  delete(token: string | undefined): void;
-  find(token: string | undefined): PublicUser | null;
+  create(userId: string, connection?: PoolConnection): Promise<string>;
+  delete(token: string | undefined, connection?: PoolConnection): Promise<void>;
+  find(token: string | undefined, connection?: PoolConnection): Promise<PublicUser | null>;
 }
 export interface LoginAttemptRepository {
-  reserve(email: string): number;
-  clear(email: string): void;
+  reserve(email: string, connection?: PoolConnection): Promise<number>;
+  clear(email: string, connection?: PoolConnection): Promise<void>;
 }
 export interface PasswordHasher {
   hash(password: string): Promise<string>;

@@ -5,7 +5,7 @@ import { OrderConflict } from "./orders.ts";
 
 export async function placeOrder(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-  const user = authService.session(cookieValue(request));
+  const user = await authService.session(cookieValue(request));
   if (!user) return error("UNAUTHORIZED", "Vui lòng đăng nhập tài khoản khách hàng để đặt hàng.", 401);
   if (user.role !== "CUSTOMER") return error("FORBIDDEN", "Vui lòng dùng tài khoản khách hàng để đặt hàng.", 403);
   const expectedCustomer = request.headers.get("X-Checkout-Customer-Id");

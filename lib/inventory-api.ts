@@ -4,10 +4,10 @@ import { authService, inventoryService, inventoryImages } from "./backend.ts";
 import { readInventorySubmission } from "./inventory-images.ts";
 import { InventoryChangedError } from "./inventory.ts";
 
-function authorize(request: Request) {
+async function authorize(request: Request) {
   if (request.method !== "GET" && !sameOrigin(request))
     return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-  const user = authService.session(cookieValue(request));
+  const user = await authService.session(cookieValue(request));
   if (!user) return error("UNAUTHORIZED", "Vui lòng đăng nhập.", 401);
   if (user.role !== "ADMIN") return error("FORBIDDEN", "Bạn không có quyền quản lý kho.", 403);
   return null;
@@ -17,8 +17,8 @@ function success(data: unknown, status = 200) {
   return NextResponse.json({ ok: true, data }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-export function listInventory(request: Request) {
-  const denied = authorize(request);
+export async function listInventory(request: Request) {
+  const denied = await authorize(request);
   if (denied) return denied;
   const query = new URL(request.url).searchParams;
   const search = query.get("q") || "";
@@ -33,7 +33,7 @@ export function listInventory(request: Request) {
 }
 
 export async function addInventory(request: Request) {
-  const denied = authorize(request);
+  const denied = await authorize(request);
   if (denied) return denied;
   const submission = await readInventorySubmission(request);
   if (!submission) return error("VALIDATION_ERROR", "Mỗi màu cần ít nhất một size S/M/L/XL, không trùng size. Số lượng và ngưỡng cảnh báo của từng size phải là số nguyên từ 0 đến 1.000.000, tổng tồn không quá 1.000.000. Mỗi màu cần ảnh JPEG/PNG/WebP tối đa 5 MB, tổng tệp dưới 25 MB.", 422);
@@ -47,7 +47,7 @@ export async function addInventory(request: Request) {
 type ItemContext = { params: Promise<{ id: string }> };
 
 export async function updateInventory(request: Request, context: ItemContext) {
-  const denied = authorize(request);
+  const denied = await authorize(request);
   if (denied) return denied;
   const { id } = await context.params;
   try {
@@ -63,7 +63,7 @@ export async function updateInventory(request: Request, context: ItemContext) {
 }
 
 export async function deleteInventory(request: Request, context: ItemContext) {
-  const denied = authorize(request);
+  const denied = await authorize(request);
   if (denied) return denied;
   const { id } = await context.params;
   try {
@@ -75,7 +75,7 @@ export async function deleteInventory(request: Request, context: ItemContext) {
 }
 
 export async function inventoryImage(request: Request, context: ItemContext) {
-  const denied = authorize(request);
+  const denied = await authorize(request);
   if (denied) return denied;
   const { id } = await context.params;
   const image = inventoryImages.image(id);

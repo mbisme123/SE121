@@ -2,8 +2,8 @@ import { NextResponse } from "next/server.js";
 import { authService, orderHistoryService } from "./backend.ts";
 import { cookieValue, error, noStore } from "./http.ts";
 
-function authorize(request: Request, admin: boolean) {
-  const user = authService.session(cookieValue(request));
+async function authorize(request: Request, admin: boolean) {
+  const user = await authService.session(cookieValue(request));
   if (!user) return error("UNAUTHORIZED", "Vui lòng đăng nhập để xem lịch sử mua hàng.", 401);
   if (user.role !== (admin ? "ADMIN" : "CUSTOMER")) return error("FORBIDDEN", "Bạn không có quyền xem lịch sử này.", 403);
   return user;
@@ -11,9 +11,9 @@ function authorize(request: Request, admin: boolean) {
 function success(data: unknown) { return NextResponse.json({ ok: true, data }, { headers: noStore() }); }
 function failed() { return error("ORDER_HISTORY_FAILED", "Không thể tải lịch sử mua hàng lúc này.", 500); }
 
-function list(request: Request, admin: boolean) {
+async function list(request: Request, admin: boolean) {
   try {
-    const user = authorize(request, admin);
+    const user = await authorize(request, admin);
     if (user instanceof Response) return user;
     const result = orderHistoryService.list(user, new URL(request.url).searchParams);
     return result ? success(result) : error("VALIDATION_ERROR", "Kiểm tra ngày, trang và bộ lọc. Không lặp hoặc thêm tham số không được hỗ trợ.", 422);
@@ -23,7 +23,7 @@ function list(request: Request, admin: boolean) {
 type Context = { params: Promise<{ id: string }> };
 async function detail(request: Request, context: Context, admin: boolean) {
   try {
-    const user = authorize(request, admin);
+    const user = await authorize(request, admin);
     if (user instanceof Response) return user;
     if (new URL(request.url).searchParams.size) return error("VALIDATION_ERROR", "Chi tiết đơn không nhận bộ lọc.", 422);
     const { id } = await context.params;

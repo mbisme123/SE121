@@ -7,7 +7,7 @@ import {
   parseRegistrationInput,
 } from "./auth.ts";
 import { SESSION_COOKIE, SESSION_SECONDS } from "./session-config.ts";
-import { authService } from "./backend.ts";
+import { authService } from "./auth-server.ts";
 import { DuplicateEmailError } from "./backend-contracts.ts";
 
 export async function register(request: Request) {
@@ -26,7 +26,7 @@ export async function register(request: Request) {
 
 export async function createUserAsAdmin(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-  const actor = authService.session(cookieValue(request));
+  const actor = await authService.session(cookieValue(request));
   if (!actor) return error("UNAUTHORIZED", "Vui lòng đăng nhập.", 401);
   if (actor.role !== "ADMIN") return error("FORBIDDEN", "Bạn không có quyền tạo tài khoản.", 403);
   const input = parseManagedUserInput(await readJson(request));
@@ -68,14 +68,14 @@ export async function login(request: Request) {
 
 export async function logout(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
-  authService.logout(cookieValue(request));
+  await authService.logout(cookieValue(request));
   const response = NextResponse.json({ ok: true }, { headers: noStore() });
   response.cookies.set(SESSION_COOKIE, "", cookieOptions(request, 0));
   return response;
 }
 
-export function session(request: Request) {
-  const user = authService.session(cookieValue(request));
+export async function session(request: Request) {
+  const user = await authService.session(cookieValue(request));
   return NextResponse.json(
     { ok: true, data: { user } },
     { headers: { "Cache-Control": "no-store" } },
