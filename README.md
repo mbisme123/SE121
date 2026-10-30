@@ -1,17 +1,21 @@
 # SE102 — FORME Clothing Store
 
-Ứng dụng cửa hàng quần áo tiếng Việt dùng Next.js App Router, TypeScript, CSS và SQLite. Trang bán hàng lấy sản phẩm từ kho; khách hàng có thể đặt đơn thanh toán tiền mặt khi nhận hàng (COD).
+Ứng dụng cửa hàng quần áo tiếng Việt dùng Next.js App Router, TypeScript, CSS và MySQL 8. Trang bán hàng lấy sản phẩm từ kho; khách hàng có thể đặt đơn thanh toán tiền mặt khi nhận hàng (COD).
 
 Yêu cầu chuẩn: [SRS](project-support/docs/SRS.md). Kiểm chứng từng ca: [ma trận truy vết](project-support/docs/REQUIREMENTS-TRACEABILITY.md), [testcase](project-support/docs/TEST-CASES.md). SPEC cũ và DOCX tổng hợp là nguồn lịch sử/bản xuất cũ.
 
 ## Chạy
 
-Yêu cầu Node.js 24+.
+Yêu cầu Node.js 24+ và MySQL 8.0.16+. Sao chép `.env.example` thành `.env.local`, giữ database phát triển và kiểm thử tách biệt (`forme_dev`/`forme_test`), rồi khởi động MySQL bằng Docker hoặc MySQL Server 8/Workbench.
 
 ```sh
 npm install
+docker compose up -d mysql
+npm run db:test:setup
 npm run dev
 ```
+
+Nếu dùng MySQL Server 8/Workbench thay Docker, tạo hai database `forme_dev` và `forme_test`, cấp quyền cho tài khoản dự án, rồi chạy lần lượt các file `database/migrations/*.up.sql` trên `forme_dev`. `npm run db:test:setup` tự chạy migration và tạo fixture cho `forme_test`; không dùng database vận hành làm database test.
 
 Mở http://localhost:3000. Bản production: `npm run build`, sau đó `npm start`.
 
@@ -20,10 +24,10 @@ Mở http://localhost:3000. Bản production: `npm run build`, sau đó `npm sta
 - Lọc nam/nữ và loại sản phẩm, tìm tên, sắp xếp theo giá.
 - Xem sản phẩm trong dialog, chọn size/màu, thêm vào giỏ.
 - Giỏ lưu localStorage; tăng/giảm/xóa, phí giao hàng dự kiến và ngưỡng miễn phí.
-- Đăng ký khách hàng, đăng nhập/đăng xuất và khôi phục phiên bằng SQLite.
+- Đăng ký khách hàng, đăng nhập/đăng xuất và khôi phục phiên bằng MySQL.
 - Hai quyền `CUSTOMER`/`ADMIN`; `/admin` kiểm tra quyền ở server và hiển thị báo cáo bán hàng từ đơn thực.
 - Admin tạo tài khoản khách hàng/admin tại `/admin/users/new`; email phải có đuôi `@gmail.com`, mật khẩu tối thiểu 8 ký tự.
-- Kho hàng tại `/admin/inventory`: thêm, sửa, xóa có xác nhận, tìm kiếm không dấu và phân trang; lưu tên, loại, số lượng, giá VNĐ, vải may và lưu ý sử dụng vào SQLite.
+- Kho hàng tại `/admin/inventory`: thêm, sửa, xóa có xác nhận, tìm kiếm không dấu và phân trang; lưu tên, loại, số lượng, giá VNĐ, vải may và lưu ý sử dụng vào MySQL.
 - Mật khẩu băm bằng scrypt, phiên cookie HttpOnly, giới hạn đăng nhập sai, kiểm tra same-origin và security headers.
 - Thanh điều hướng dùng chung luôn hiển thị khi cuộn; tài khoản ở `/account`, giỏ hàng ở `/cart`.
 - Khách đăng nhập thành công được chuyển thẳng tới danh sách mua sắm; phiên đã đăng nhập khi mở `/account` cũng chuyển về cửa hàng (admin về `/admin`). Khám phá/Nữ/Nam trên header cuộn đến danh sách và chọn đúng nhóm, kể cả khi đi từ trang khác; liên kết giữ nhóm sau khi tải lại trang.
@@ -31,7 +35,7 @@ Mở http://localhost:3000. Bản production: `npm run build`, sau đó `npm sta
 - Đặt đơn COD: lưu thông tin giao hàng, giá và sản phẩm; trừ tồn đúng màu trong một giao dịch, xóa giỏ sau khi xác nhận thành công.
 - Layout desktop/mobile, keyboard focus, native modal dialog và reduced motion.
 
-Giao diện dùng font Noto Sans tiếng Việt lưu tại `public/fonts/` cùng giấy phép OFL; ảnh giới thiệu nằm trong `public/images/`, ảnh hàng hóa lấy từ SQLite. Font và ảnh giới thiệu không cần kết nối dịch vụ bên ngoài. Ảnh/màu là dữ liệu demo, không phải SKU bán thật. Giá và tồn khi đặt đơn do máy chủ quyết định.
+Giao diện dùng font Noto Sans tiếng Việt lưu tại `public/fonts/` cùng giấy phép OFL; ảnh giới thiệu nằm trong `public/images/`, ảnh hàng hóa lấy từ MySQL. Font và ảnh giới thiệu không cần kết nối dịch vụ bên ngoài. Ảnh/màu là dữ liệu demo, không phải SKU bán thật. Giá và tồn khi đặt đơn do máy chủ quyết định.
 
 Giao diện dùng chung màu xanh FORME và nền sáng cho cửa hàng, tài khoản, giỏ và khu quản trị. Trang chủ có ảnh sản phẩm tương tác, chuyển động xuất hiện khi cuộn và phản hồi nhấn/hover. Menu và dialog dùng chuyển động ngắn, giữ điều hướng bàn phím bằng dialog gốc. `prefers-reduced-motion` bỏ chuyển động; dữ liệu báo cáo và các tab thay đổi ngay, không chờ hiệu ứng.
 
@@ -47,13 +51,13 @@ npm run create-admin
 Remove-Item Env:ADMIN_PASSWORD
 ```
 
-Dữ liệu nằm trong `data/forme.db` và đã được loại khỏi Git. Khi triển khai thật, bắt buộc dùng HTTPS và sao lưu database an toàn.
+Dữ liệu nằm trong database được chỉ định bởi `DATABASE_URL`. Khi triển khai thật, bắt buộc dùng HTTPS, secret riêng và quy trình sao lưu/khôi phục MySQL đã kiểm chứng.
 
 Kho hàng chỉ dành cho admin. Trang bán hàng và giỏ hàng lấy tên, giá, tồn kho, màu và ảnh trực tiếp từ kho qua API đọc công khai `/api/catalog`. Hàng có ít nhất một màu/ảnh sẽ hiện trên cửa hàng; hàng hết tồn được hiển thị nhưng không thể thêm vào giỏ. Khi chọn màu, ảnh chi tiết và ảnh trong giỏ đổi đúng màu đó. Thay đổi kho được tải lại khi mở trang hoặc khi quay lại cửa sổ trình duyệt. API `/api/admin/inventory` hỗ trợ GET (tham số `q`, `page`) và POST; `/api/admin/inventory/[id]` hỗ trợ PATCH (toàn bộ thông tin hàng) và DELETE. Các API ghi vẫn yêu cầu admin và kiểm tra cùng nguồn.
 
-Biểu mẫu thêm/sửa hàng có danh sách 7 màu: Đen, Trắng, Đỏ, Xanh dương, Xanh lá, Hồng và Vàng. Mỗi màu có một ảnh JPEG/PNG/WebP tối đa 5 MB, tổng tệp dưới 25 MB. Ảnh được kiểm tra, chuyển sang WebP và lưu trong SQLite. Ảnh bán hàng có đường dẫn đọc công khai `/api/catalog/images/[id]`; đường dẫn quản trị vẫn được bảo vệ. Khi sửa, ảnh cũ được giữ nếu không tải ảnh mới. POST/PATCH nhận multipart với trường `data` chứa JSON và các tệp `image-0`, `image-1`…; yêu cầu JSON cũ vẫn được hỗ trợ.
+Biểu mẫu thêm/sửa hàng có danh sách 7 màu: Đen, Trắng, Đỏ, Xanh dương, Xanh lá, Hồng và Vàng. Mỗi màu có một ảnh JPEG/PNG/WebP tối đa 5 MB, tổng tệp dưới 25 MB. Ảnh được kiểm tra, chuyển sang WebP và lưu dạng BLOB trong MySQL. Ảnh bán hàng có đường dẫn đọc công khai `/api/catalog/images/[id]`; đường dẫn quản trị vẫn được bảo vệ. Khi sửa, ảnh cũ được giữ nếu không tải ảnh mới. POST/PATCH nhận multipart với trường `data` chứa JSON và các tệp `image-0`, `image-1`…; yêu cầu JSON cũ vẫn được hỗ trợ.
 
-Tạo 30 hàng mẫu với 34 ảnh studio tạo bằng công cụ Imagegen tích hợp: `npm run seed-catalog`. Ảnh WebP và toàn bộ prompt nằm trong `assets/catalog/`; dữ liệu được nhập vào SQLite. Lệnh chạy lại sẽ bỏ qua mã hàng mẫu đã có, giữ nguyên hàng và tài khoản hiện tại. Bản sao database vẫn cần sao lưu riêng, không đưa lên Git.
+Tạo 30 hàng mẫu với 34 ảnh studio tạo bằng công cụ Imagegen tích hợp: `npm run seed-catalog`. Ảnh WebP và toàn bộ prompt nằm trong `assets/catalog/`; dữ liệu được nhập vào MySQL. Lệnh chạy lại sẽ bỏ qua mã hàng mẫu đã có, giữ nguyên hàng và tài khoản hiện tại. Bản sao database vẫn cần sao lưu riêng, không đưa lên Git.
 
 Mỗi màu có danh sách size S/M/L/XL. Mỗi size có số lượng và ngưỡng cảnh báo riêng (số nguyên từ 0 đến 1.000.000; tổng mỗi hàng không quá 1.000.000). Kho hiển thị cảnh báo cho size có tồn nhỏ hơn hoặc bằng ngưỡng. Một màu cần ít nhất một size, không được trùng size trong cùng màu. Tổng tồn màu/hàng tự cộng từ các size; khi sửa tồn, ảnh cũ được giữ nguyên.
 
@@ -67,11 +71,11 @@ Khách đăng nhập tài khoản `CUSTOMER`, vào `/cart`, điền tên, số �
 
 `POST /api/orders` yêu cầu cookie phiên và cùng nguồn, nhận `idempotencyKey` (UUID), `paymentMethod: CASH`, `fullName`, `phone`, `address`, `items: [{ productId, color, size, quantity }]`. Giới hạn 50 lựa chọn, số lượng nguyên 1–10 mỗi lựa chọn và JSON tối đa 20 KB. Máy chủ tự lấy giá từ kho; phí giao hàng 30.000đ, miễn phí từ 699.000đ. Tổng từ client không được tin cậy.
 
-Giao dịch SQLite `BEGIN IMMEDIATE` lưu `orders`, `order_items`, trừ tồn đúng màu + size có điều kiện và cập nhật tổng tồn màu/sản phẩm. Thiếu bất kỳ size nào sẽ rollback toàn bộ đơn. Sản phẩm/tên/màu/size/giá được chụp vào dòng đơn nên lịch sử vẫn được giữ khi hàng hoặc size bị sửa/xóa. Gửi lại cùng mã và cùng nội dung trong tài khoản trả đơn đã tạo, không trừ lại; cùng mã với nội dung khác trả 409. Giao diện giữ yêu cầu cũ để thử lại khi mất phản hồi, khóa thay đổi giỏ trong lúc xác nhận. Tránh tải lại trang khi chưa nhận được xác nhận vì phiên thử lại hiện chỉ được giữ trong bộ nhớ trang.
+Giao dịch MySQL khóa các dòng liên quan bằng `SELECT ... FOR UPDATE`, lưu `orders`/`order_items`, trừ tồn đúng màu + size có điều kiện và cập nhật tổng tồn màu/sản phẩm. Thiếu bất kỳ size nào sẽ rollback toàn bộ đơn. Sản phẩm/tên/màu/size/giá được chụp vào dòng đơn nên lịch sử vẫn được giữ khi hàng hoặc size bị sửa/xóa. Gửi lại cùng mã và cùng nội dung trong tài khoản trả đơn đã tạo, không trừ lại; cùng mã với nội dung khác trả 409. Giao diện giữ yêu cầu cũ để thử lại khi mất phản hồi, khóa thay đổi giỏ trong lúc xác nhận. Tránh tải lại trang khi chưa nhận được xác nhận vì phiên thử lại hiện chỉ được giữ trong bộ nhớ trang.
 
 ## Báo cáo bán hàng và PDF
 
-Dữ liệu mẫu báo cáo/lịch sử: `npm run seed-orders` thêm 30 đơn cho mỗi tài khoản CUSTOMER có email `forme.demo.*@gmail.com`, dùng tên/giá/màu/size từ 7 hàng đang có và lưu snapshot giá bán mẫu. Các đơn trải từ ngày chạy lần đầu về 480 ngày trước, gồm COD PENDING và phí giao hàng theo giá trị đơn. Mã `demo-order-v1-*` giúp nhận diện; chạy lại bỏ qua đơn đã có, không đổi mật khẩu, đơn cũ hoặc tồn kho. Database được sao lưu trong `data/backups/` trước mỗi lần chạy. Đây là dữ liệu mô phỏng được cộng vào báo cáo, không phải giao dịch thực tế; không chạy seed ở môi trường bán hàng thật.
+Dữ liệu mẫu báo cáo/lịch sử: `npm run seed-orders` thêm 30 đơn cho mỗi tài khoản CUSTOMER có email `forme.demo.*@gmail.com`, dùng tên/giá/màu/size từ hàng đang có và lưu snapshot giá bán mẫu. Các đơn trải từ ngày chạy lần đầu về 480 ngày trước, gồm COD PENDING và phí giao hàng theo giá trị đơn. Mã `demo-order-v1-*` giúp nhận diện; chạy lại bỏ qua đơn đã có, không đổi mật khẩu, đơn cũ hoặc tồn kho. Seed chỉ nhận database có tên kết thúc `_dev` hoặc `_test`, chạy trong transaction và không thay tồn kho. Đây là dữ liệu mô phỏng được cộng vào báo cáo, không phải giao dịch thực tế; không chạy seed ở môi trường bán hàng thật.
 
 Admin mở `/admin` hoặc mục “Báo cáo bán hàng”. Mặc định là hôm nay theo UTC+7; chọn ngày, tháng, năm hoặc khoảng ngày và nhóm theo ngày/tháng/năm. Thẻ tổng/bảng thời gian luôn tính toàn bộ kết quả; bảng sản phẩm phân trang 20. Giá vốn quy ước là `round(unit_price * 3 / 5)` theo mỗi đơn vị trước khi nhân số lượng; lợi nhuận gộp ước tính bằng doanh thu hàng hóa trừ giá vốn quy ước. Phí giao hàng/tổng giá trị đơn trình bày riêng; không coi giá trị đơn là tiền đã thu hoặc giá vốn quy ước là giá mua thực tế.
 
@@ -81,13 +85,13 @@ Cảnh báo tồn kho phản ánh **tồn hiện tại theo từng màu + size**
 
 `GET /api/admin/reports/sales?from=YYYY-MM-DD&to=YYYY-MM-DD&groupBy=day&page=1`; `groupBy` nhận `day/month/year`, `page` từ 1–1.000.000. PDF dùng `/api/admin/reports/sales/pdf` với cùng bộ lọc, không nhận `page` và luôn xuất toàn bộ sản phẩm. Cả hai yêu cầu ADMIN, không cần Origin, trả `Cache-Control: private, no-store`; sai bộ lọc/lặp query trả 422, vượt tổng số nguyên an toàn trả 500 `REPORT_TOTAL_OVERFLOW`, lỗi đọc/xuất trả 500 `REPORT_FAILED`/`REPORT_EXPORT_FAILED` và thông báo chung.
 
-Mỗi yêu cầu đọc orders/order_items trong một snapshot SQLite; tính tiền bằng BigInt trước khi kiểm tra giới hạn số nguyên JSON. Tên/giá lấy từ dòng đơn; không đọc giá hiện tại từ kho, không xuất PII. Hiện các dòng phù hợp được đọc vào bộ nhớ để tổng hợp chính xác; chưa cam kết hiệu năng với dữ liệu rất lớn. PDF có thời điểm xuất riêng và UI tải lại sau xuất, vì có thể phát sinh đơn mới giữa hai yêu cầu.
+Mỗi yêu cầu đọc `orders`/`order_items` trong snapshot MySQL `REPEATABLE READ`; tính tiền bằng BigInt trước khi kiểm tra giới hạn số nguyên JSON. Tên/giá lấy từ dòng đơn; không đọc giá hiện tại từ kho, không xuất PII. Hiện các dòng phù hợp được đọc vào bộ nhớ để tổng hợp chính xác; chưa cam kết hiệu năng với dữ liệu rất lớn. PDF có thời điểm xuất riêng và UI tải lại sau xuất, vì có thể phát sinh đơn mới giữa hai yêu cầu.
 
 PDF A4 ngang, font nhúng tiếng Việt, lặp đầu bảng và số trang; xuất trực tiếp từ server, không lưu trong public và không cần Internet. Dùng [PDFKit](https://pdfkit.org/) (MIT) và [Noto Sans](https://github.com/notofonts/noto-fonts) (SIL OFL 1.1); font cùng giấy phép trong `assets/fonts/`. Font được đóng gói qua cấu hình tracing cho route PDF.
 
 ## Kiểm tra
 
-Database thử độc lập: `npm run db:test:setup` tạo `data/testing/forme-test.db` với 4 tài khoản, 7 hàng và 24 đơn cố định. Sau khi build, `npm run test:app` mở ứng dụng tại `http://localhost:3100` (dùng hồ sơ trình duyệt riêng hoặc cửa sổ ẩn danh). Dừng ứng dụng test rồi dùng `npm run db:test:reset` để khôi phục bộ mẫu, có sao lưu trước khi reset. Không thay đổi database chính. Tài khoản, số liệu đối chiếu và cách dùng: [project-support/docs/test-database.md](project-support/docs/test-database.md).
+Database thử độc lập: `npm run db:test:setup` migrate và tạo fixture trong database từ `TEST_DATABASE_URL` với 4 tài khoản, 7 hàng và 24 đơn cố định. Sau khi build, `npm run test:app` mở ứng dụng tại `http://localhost:3100` (dùng hồ sơ trình duyệt riêng hoặc cửa sổ ẩn danh). Dừng ứng dụng test rồi dùng `npm run db:test:reset` để khôi phục bộ mẫu trong một transaction. Script từ chối database không có hậu tố `_test`/`_dev` hoặc trùng database phát triển. Tài khoản, số liệu đối chiếu và cách dùng: [project-support/docs/test-database.md](project-support/docs/test-database.md).
 
 Lịch sử mua hàng: `/account/orders` chỉ cho khách xem đơn của chính tài khoản; khách chưa đăng nhập chuyển `/account`, admin vào URL khách chuyển `/admin/orders`. Admin xem tất cả đơn tại `/admin/orders`, có bộ lọc tài khoản khách. Cả hai lọc từ/đến ngày theo giờ Việt Nam, phân trang 20 đơn và mở dialog chi tiết; COD `PENDING` hiển thị “Chờ thu tiền”. Chi tiết dùng tên/giá/màu/size đã chụp trong đơn, không phụ thuộc kho hiện tại. Chưa có sửa/hủy/giao/thu tiền hoặc PDF trong lịch sử.
 
@@ -111,4 +115,4 @@ Mã ứng dụng nằm ở `app/`, `components/`, `lib/`; tài nguyên ở `publ
 Tài liệu, đặc tả, Archify, kiểm thử, báo cáo và tệp tạm được gom trong [project-support/](project-support/README.md). Chạy `npm test` cho kiểm thử Node, `npm run test:e2e` cho Playwright. `.codex/` giữ ở gốc để công cụ tìm thấy cấu hình agent; `.next/` và `.tmp/` là bộ nhớ đệm Next.js.
 
 
-SRS chuẩn hiện hành: [SRS](project-support/docs/SRS.md), [truy vết](project-support/docs/REQUIREMENTS-TRACEABILITY.md). Cập nhật 28/10/2026: RUN-20261028-02 có 81/81 Node tests và typecheck đạt; UI/Playwright/build chưa được kiểm chứng trong lần chạy này.
+SRS chuẩn hiện hành: [SRS](project-support/docs/SRS.md), [truy vết](project-support/docs/REQUIREMENTS-TRACEABILITY.md). Cập nhật 30/10/2026: RUN-20261030-MYSQL có reset fixture đạt, 105/105 Node tests, typecheck, production build và 22/22 Playwright Chromium đạt trên MySQL 8.0.46. Next.js 16.4.0 vẫn phát cảnh báo có lỗ hổng bảo mật đã biết và cần được nâng cấp trong thay đổi dependency riêng.

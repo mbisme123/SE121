@@ -78,7 +78,7 @@ test("auth service works with independent repositories and preserves session own
   assert.equal((await service.register({ fullName: user.fullName, email: user.email, password: "12345678", role: "ADMIN" })).user.role, "CUSTOMER");
 });
 
-test("inventory service and parser work without SQLite, HTTP handlers or Sharp", async () => {
+test("inventory service and parser work without a storage driver, HTTP handlers or Sharp", async () => {
   const input = { name: "Áo cotton", category: "Áo thun", quantity: 999, price: 249000, fabric: "Cotton", care: "Giặt nhẹ" };
   const existing = [{ id: "old", name: "Đen", hex: "#000000", quantity: 7, warningQuantity: 5, sizes: [{size:"M",quantity:7,warningQuantity:5}] }];
   const image = new Uint8Array([1, 2, 3]);

@@ -23,7 +23,25 @@ AGENTS.md
 /project-support/playwright/.cache/
 /project-support/playwright/.auth/
 
-# Local documentation and agent configuration
-/project-support/
+# Project support source is versioned; keep generated/local-only artifacts out.
+/project-support/*
+!/project-support/tests/
+/project-support/tests/*
+!/project-support/tests/*.test.mjs
+!/project-support/e2e/
+/project-support/e2e/*
+!/project-support/e2e/*.spec.ts
+/project-support/e2e/example.spec.ts
+!/project-support/playwright.config.ts
+!/project-support/docs/
+/project-support/docs/*
+!/project-support/docs/SRS.md
+!/project-support/docs/REQUIREMENTS-TRACEABILITY.md
+!/project-support/docs/backend-architecture.md
+!/project-support/docs/test-database.md
+!/project-support/docs/verification/
+/project-support/docs/verification/*
+!/project-support/docs/verification/2026-10-30/
+!/project-support/docs/verification/2026-10-30/**
 /.codex/
 [Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
