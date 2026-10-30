@@ -68,3 +68,20 @@ test("gender is explicit and stale replaced image references return a conflict",
   await inventoryWriter.update(item.id, { input, expectedVersion: item.version, colors: [{ ...item.colors[0], id: "taskfour-concurrency-replacement-photo", image: new Uint8Array([2]) }] });
   assert.equal((await update(item)).status, 409);
 });
+test("BIGINT versions accept MAX_SAFE_INTEGER and roll back an unsafe DTO boundary", async () => {
+  const { inventoryColorReader, catalogReader } = await import("../../lib/inventory-repository.ts");
+  const item = await fixture("numbers");
+  try {
+    await pool.execute("UPDATE inventory SET version = ? WHERE id = ?", ["9007199254740991", item.id]);
+    assert.equal(await inventoryColorReader.version(item.id), Number.MAX_SAFE_INTEGER);
+    assert.equal((await inventoryReader.list("", 1)).items.find(row => row.id === item.id).version, Number.MAX_SAFE_INTEGER);
+    assert.equal((await catalogReader.published()).find(row => row.id === item.id).version, Number.MAX_SAFE_INTEGER);
+    await pool.execute("DELETE FROM inventory_colors WHERE inventory_id = ?", [item.id]);
+    await assert.rejects(inventoryWriter.update(item.id, { input: { ...input, name: "Unsafe version must roll back" }, expectedVersion: Number.MAX_SAFE_INTEGER }), /nonnegative safe integer/);
+    const [rows] = await pool.execute("SELECT version, name FROM inventory WHERE id = ?", [item.id]);
+    assert.equal(rows[0].version, "9007199254740991");
+    assert.equal(rows[0].name, input.name);
+  } finally {
+    await pool.execute("DELETE FROM inventory WHERE id = ?", [item.id]);
+  }
+});

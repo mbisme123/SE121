@@ -9,6 +9,12 @@ type ColorRow = RowDataPacket & Omit<InventoryColor, "imageUrl" | "sizes">;
 type SizeRow = RowDataPacket & InventorySizeStock & { color_id: string };
 const itemColumns = "id, name, gender, version, category, quantity, price, fabric, care";
 
+function inventoryInteger(value: string): number {
+  const integer = Number(value);
+  if (!Number.isSafeInteger(integer) || integer < 0) throw new RangeError("Inventory value must be a nonnegative safe integer");
+  return integer;
+}
+
 async function readSizeStock(db: Database, itemId?: string): Promise<SizeRow[]> {
   const filter = itemId === undefined ? "" : "WHERE color_id IN (SELECT id FROM inventory_colors WHERE inventory_id = ?)";
   const [sizes] = await db.execute<SizeRow[]>(`SELECT color_id, size, quantity, warning_quantity AS warningQuantity FROM inventory_color_sizes ${filter} ORDER BY color_id, CASE size WHEN 'S' THEN 1 WHEN 'M' THEN 2 WHEN 'L' THEN 3 ELSE 4 END`, itemId === undefined ? [] : [itemId]);
@@ -39,16 +45,16 @@ export async function replaceInventoryColors(db: PoolConnection, itemId: string,
 
 async function readItem(db: Database, id: string): Promise<InventoryItem> {
   const [rows] = await db.execute<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE id = ?`, [id]);
-  return { ...rows[0], price: Number(rows[0].price), version: Number(rows[0].version), colors: await getInventoryColors(id, db) };
+  return { ...rows[0], price: inventoryInteger(rows[0].price), version: inventoryInteger(rows[0].version), colors: await getInventoryColors(id, db) };
 }
 
 export const inventoryReader: InventoryReader = {
   async list(search, page) {
     const db = getPool();
     const [counts] = await db.execute<(RowDataPacket & { total: string })[]>("SELECT count(*) AS total FROM inventory WHERE LOCATE(?, search_text) > 0", [search]);
-    const total = Number(counts[0].total);
+    const total = inventoryInteger(counts[0].total);
     const [items] = await db.query<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE LOCATE(?, search_text) > 0 ORDER BY sort_order DESC, id DESC LIMIT 20 OFFSET ?`, [search, (page - 1) * 20]);
-    return { items: await Promise.all(items.map(async item => ({ ...item, price: Number(item.price), version: Number(item.version), colors: await getInventoryColors(item.id, db) }))), total, page, totalPages: Math.max(1, Math.ceil(total / 20)) };
+    return { items: await Promise.all(items.map(async item => ({ ...item, price: inventoryInteger(item.price), version: inventoryInteger(item.version), colors: await getInventoryColors(item.id, db) }))), total, page, totalPages: Math.max(1, Math.ceil(total / 20)) };
   },
 };
 
@@ -66,7 +72,7 @@ export const inventoryWriter: InventoryWriter = {
       const [rows] = await db.execute<ItemRow[]>("SELECT version, quantity, gender FROM inventory WHERE id = ? FOR UPDATE", [id]);
       const current = rows[0];
       if (!current) return null;
-      const version = Number(current.version);
+      const version = inventoryInteger(current.version);
       if ((expectedVersion !== undefined && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion !== version)) || (colors !== undefined && expectedVersion === undefined)) throw new InventoryChangedError();
       // Legacy metadata-only callers cannot replace stock without a revision.
       const [result] = await db.execute<ResultSetHeader>("UPDATE inventory SET name = ?, gender = ?, category = ?, quantity = ?, price = ?, fabric = ?, care = ?, search_text = ?, version = version + 1 WHERE id = ? AND version = ?",
@@ -89,7 +95,7 @@ export const inventoryWriter: InventoryWriter = {
 export const inventoryColorReader: InventoryColorReader = {
   async version(itemId) {
     const [rows] = await getPool().execute<(RowDataPacket & { version: string })[]>("SELECT version FROM inventory WHERE id = ?", [itemId]);
-    return rows[0] ? Number(rows[0].version) : undefined;
+    return rows[0] ? inventoryInteger(rows[0].version) : undefined;
   },
   colors(itemId) { return getInventoryColors(itemId); },
   async ownedImage(itemId, imageId) {
@@ -111,6 +117,6 @@ export const catalogReader: CatalogReader = {
     const [items] = await db.execute<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE EXISTS (SELECT 1 FROM inventory_colors WHERE inventory_id = inventory.id) ORDER BY sort_order DESC, id DESC`);
     const [colors] = await db.execute<(ColorRow & { inventory_id: string })[]>("SELECT id, inventory_id, name, hex, quantity, warning_quantity AS warningQuantity FROM inventory_colors ORDER BY inventory_id, position, id");
     const sizes = await readSizeStock(db);
-    return items.map(item => ({ ...item, price: Number(item.price), version: Number(item.version), colors: colors.filter(color => color.inventory_id === item.id).map(({ inventory_id: _, ...color }) => ({ ...color, imageUrl: `/api/admin/inventory/images/${color.id}`, sizes: sizes.filter(size => size.color_id === color.id).map(({ color_id: _, ...size }) => size) })) }));
+    return items.map(item => ({ ...item, price: inventoryInteger(item.price), version: inventoryInteger(item.version), colors: colors.filter(color => color.inventory_id === item.id).map(({ inventory_id: _, ...color }) => ({ ...color, imageUrl: `/api/admin/inventory/images/${color.id}`, sizes: sizes.filter(size => size.color_id === color.id).map(({ color_id: _, ...size }) => size) })) }));
   },
 };
