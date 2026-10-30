@@ -22,11 +22,11 @@ export function createInventorySubmissionParser({ colors: colorReader, images, g
     if (expectedVersion !== undefined && (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0)) return null;
     if (itemId && rawColors !== undefined && expectedVersion === undefined) return null;
     if (itemId && expectedVersion !== undefined) {
-      const currentVersion = colorReader.version(itemId);
+      const currentVersion = await colorReader.version(itemId);
       if (currentVersion !== undefined && currentVersion !== expectedVersion) throw new InventoryChangedError();
     }
     if (rawColors === undefined) {
-      const existing = itemId ? colorReader.colors(itemId) : [];
+      const existing = itemId ? await colorReader.colors(itemId) : [];
       const input = parseInventoryInput(existing.length ? { ...raw, quantity: existing.reduce((sum, color) => sum + color.quantity, 0) } : raw);
       return input ? { input, colors: undefined, expectedVersion: expectedVersion as number | undefined } : null;
     }
@@ -56,7 +56,7 @@ export function createInventorySubmissionParser({ colors: colorReader, images, g
       } else {
         if (!itemId || typeof color.imageId !== "string") return null;
         if (colors.some((existing) => existing.id === color.imageId)) return null;
-        const image = colorReader.ownedImage(itemId, color.imageId);
+        const image = await colorReader.ownedImage(itemId, color.imageId);
         if (!image) return null;
         colors.push({ id: color.imageId, name, hex, image, quantity, warningQuantity, sizes });
       }

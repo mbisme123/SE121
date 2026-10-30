@@ -53,23 +53,23 @@ export interface PasswordHasher {
 
 export type InventoryPage = { items: InventoryItem[]; total: number; page: number; totalPages: number };
 export interface InventoryReader {
-  list(search: string, page: number): InventoryPage;
+  list(search: string, page: number): Promise<InventoryPage>;
 }
 export interface InventoryWriter {
-  create(id: string, submission: InventorySubmission): InventoryItem;
-  update(id: string, submission: InventorySubmission): InventoryItem | null;
-  delete(id: string): boolean;
+  create(id: string, submission: InventorySubmission): Promise<InventoryItem>;
+  update(id: string, submission: InventorySubmission): Promise<InventoryItem | null>;
+  delete(id: string): Promise<boolean>;
 }
 export interface InventoryColorReader {
-  version(itemId: string): number | undefined;
-  colors(itemId: string): InventoryColor[];
-  ownedImage(itemId: string, imageId: string): Uint8Array | undefined;
+  version(itemId: string): Promise<number | undefined>;
+  colors(itemId: string): Promise<InventoryColor[]>;
+  ownedImage(itemId: string, imageId: string): Promise<Uint8Array | undefined>;
 }
 export interface ImageReader {
-  image(id: string): Uint8Array | undefined;
+  image(id: string): Promise<Uint8Array | undefined>;
 }
 export interface CatalogReader {
-  published(): InventoryItem[];
+  published(): Promise<InventoryItem[]>;
 }
 export interface ImageEncoder {
   encode(file: File): Promise<Uint8Array | null>;

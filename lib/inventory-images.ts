@@ -1,5 +1,5 @@
 import { readJson } from "./http.ts";
-import { parseInventorySubmission } from "./backend.ts";
+import { parseInventorySubmission } from "./inventory-backend.ts";
 import { InventoryChangedError } from "./inventory.ts";
 export { getInventoryColors, replaceInventoryColors } from "./inventory-repository.ts";
 

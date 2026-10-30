@@ -1,9 +1,5 @@
+export { inventoryService, parseInventorySubmission, catalogService, inventoryImages } from "./inventory-backend.ts";
 export { authService } from "./auth-server.ts";
-import { randomUUID } from "node:crypto";
-import { inventoryReader, inventoryWriter, inventoryColorReader, catalogReader, imageReader } from "./inventory-repository.ts";
-import { imageEncoder } from "./image-encoder.ts";
-import { createInventoryService, createInventorySubmissionParser } from "./inventory-service.ts";
-import { createCatalogService } from "./catalog-service.ts";
 import { createOrderService } from "./orders.ts";
 import { orderRepository } from "./order-repository.ts";
 import { createOrderLifecycleService } from "./order-lifecycle.ts";
@@ -14,10 +10,6 @@ import { createSalesReportService } from "./sales-reports.ts";
 import { salesReportReader, stockAlertReader } from "./sales-report-repository.ts";
 import { createStockAlertService } from "./stock-alerts.ts";
 
-export const inventoryService = createInventoryService({ reader: inventoryReader, writer: inventoryWriter, generateId: randomUUID });
-export const parseInventorySubmission = createInventorySubmissionParser({ colors: inventoryColorReader, images: imageEncoder, generateId: randomUUID });
-export const catalogService = createCatalogService(catalogReader);
-export const inventoryImages = imageReader;
 export const orderService = createOrderService(orderRepository);
 export const orderLifecycleService = createOrderLifecycleService(orderLifecycleRepository);
 export const orderHistoryService = createOrderHistoryService(orderHistoryReader);

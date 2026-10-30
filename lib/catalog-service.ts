@@ -4,8 +4,8 @@ import { inventorySizes } from "./inventory.ts";
 
 export function createCatalogService(repository: CatalogReader) {
   return {
-    getProducts(): Product[] {
-      return repository.published().map((item) => {
+    async getProducts(): Promise<Product[]> {
+      return (await repository.published()).map((item) => {
         const variants = item.colors;
         const colorImages = Object.fromEntries(variants.map((color) => [color.name, `/api/catalog/images/${color.id}`]));
         return {
