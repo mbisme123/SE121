@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server.js";
-import { authService, orderHistoryService } from "./backend.ts";
+import { authService } from "./auth-server.ts";
+import { orderHistoryService } from "./order-backend.ts";
 import { cookieValue, error, noStore } from "./http.ts";
 
 async function authorize(request: Request, admin: boolean) {
@@ -15,7 +16,7 @@ async function list(request: Request, admin: boolean) {
   try {
     const user = await authorize(request, admin);
     if (user instanceof Response) return user;
-    const result = orderHistoryService.list(user, new URL(request.url).searchParams);
+    const result = await orderHistoryService.list(user, new URL(request.url).searchParams);
     return result ? success(result) : error("VALIDATION_ERROR", "Kiểm tra ngày, trang và bộ lọc. Không lặp hoặc thêm tham số không được hỗ trợ.", 422);
   } catch { return failed(); }
 }
@@ -27,7 +28,7 @@ async function detail(request: Request, context: Context, admin: boolean) {
     if (user instanceof Response) return user;
     if (new URL(request.url).searchParams.size) return error("VALIDATION_ERROR", "Chi tiết đơn không nhận bộ lọc.", 422);
     const { id } = await context.params;
-    const order = orderHistoryService.detail(user, id);
+    const order = await orderHistoryService.detail(user, id);
     return order ? success({ order }) : error("NOT_FOUND", "Không tìm thấy đơn hàng.", 404);
   } catch { return failed(); }
 }

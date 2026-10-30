@@ -1,8 +1,10 @@
-import { getDatabase } from "./database.ts";
+import { getPool } from "./database.ts";
+import type { RowDataPacket } from "mysql2/promise";
+import { orderInteger } from "./orders.ts";
 import type { OrderHistoryReader } from "./backend-contracts.ts";
 import type { HistoryScope, OrderCustomer, OrderHistorySummary, OrderHistoryDetail } from "./order-history.ts";
 
-type SummaryRow = Omit<OrderHistorySummary, "customer"> & { customerId?: string; customerName?: string; customerEmail?: string };
+type SummaryRow = RowDataPacket & Omit<OrderHistorySummary, "customer" | "createdAt" | "itemQuantity" | "subtotal" | "shipping" | "total" | "paidAt"> & { createdAt: string; itemQuantity: string; subtotal: string; shipping: string; total: string; paidAt: string | null; customerId?: string; customerName?: string; customerEmail?: string };
 type DetailRow = SummaryRow & { recipientName: string; recipientPhone: string; recipientAddress: string };
 const summaryFields = `o.id, o.created_at AS createdAt, o.subtotal, o.shipping, o.total,
   o.payment_method AS paymentMethod, CASE WHEN l.paid_at IS NOT NULL THEN 'PAID' ELSE o.payment_status END AS paymentStatus,
@@ -12,10 +14,10 @@ const customerFields = ", u.id AS customerId, u.full_name AS customerName, u.ema
 
 function summary(row: SummaryRow): OrderHistorySummary {
   return {
-    id: row.id, createdAt: row.createdAt, itemQuantity: row.itemQuantity,
-    subtotal: row.subtotal, shipping: row.shipping, total: row.total,
+    id: row.id, createdAt: orderInteger(row.createdAt), itemQuantity: orderInteger(row.itemQuantity),
+    subtotal: orderInteger(row.subtotal), shipping: orderInteger(row.shipping), total: orderInteger(row.total),
     paymentMethod: row.paymentMethod, paymentStatus: row.paymentStatus,
-    orderStatus: row.orderStatus, paidAt: row.paidAt, cancellationNote: row.cancellationNote,
+    orderStatus: row.orderStatus, paidAt: row.paidAt === null ? null : orderInteger(row.paidAt), cancellationNote: row.cancellationNote,
     ...(row.customerId ? { customer: { id: row.customerId, fullName: row.customerName!, email: row.customerEmail! } } : {}),
   };
 }
@@ -27,8 +29,8 @@ function join(scope: HistoryScope) {
 }
 
 export const orderHistoryReader: OrderHistoryReader = {
-  list(scope, filters) {
-    const db = getDatabase();
+  async list(scope, filters) {
+    const db = getPool();
     const clauses: string[] = [];
     const values: (string | number)[] = [];
     const customerId = scope.role === "CUSTOMER" ? scope.customerId : filters.customerId;
@@ -36,23 +38,25 @@ export const orderHistoryReader: OrderHistoryReader = {
     if (filters.from !== undefined) { clauses.push("o.created_at >= ?"); values.push(filters.from); }
     if (filters.toExclusive !== undefined) { clauses.push("o.created_at < ?"); values.push(filters.toExclusive); }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const total = (db.prepare(`SELECT count(*) AS total FROM orders o ${where}`).get(...values) as { total: number }).total;
-    const rows = db.prepare(`${select(scope)} ${join(scope)} ${where} ORDER BY o.created_at DESC, o.id DESC LIMIT 20 OFFSET ?`)
-      .all(...values, (filters.page - 1) * 20) as SummaryRow[];
+    const [counts] = await db.execute<(RowDataPacket & { total: string })[]>(`SELECT count(*) AS total FROM orders o ${where}`, values);
+    const total = orderInteger(counts[0].total);
+    const [rows] = await db.query<SummaryRow[]>(`${select(scope)} ${join(scope)} ${where} ORDER BY o.created_at DESC, o.id DESC LIMIT 20 OFFSET ?`, [...values, (filters.page - 1) * 20]);
     return { orders: rows.map(summary), total, page: filters.page, totalPages: Math.max(1, Math.ceil(total / 20)) };
   },
-  detail(scope, id) {
-    const db = getDatabase();
+  async detail(scope, id) {
+    const db = getPool();
     const ownership = scope.role === "CUSTOMER" ? " AND o.user_id = ?" : "";
-    const row = db.prepare(`${select(scope)}, o.full_name AS recipientName, o.phone AS recipientPhone, o.address AS recipientAddress
-      ${join(scope)} WHERE o.id = ?${ownership}`).get(id, ...(scope.role === "CUSTOMER" ? [scope.customerId] : [])) as DetailRow | undefined;
+    const [rows] = await db.execute<DetailRow[]>(`${select(scope)}, o.full_name AS recipientName, o.phone AS recipientPhone, o.address AS recipientAddress
+      ${join(scope)} WHERE o.id = ?${ownership}`, [id, ...(scope.role === "CUSTOMER" ? [scope.customerId] : [])]);
+    const row = rows[0];
     if (!row) return null;
-    const items = db.prepare(`SELECT product_id AS productId, product_name AS productName, color, size, quantity,
-      unit_price AS unitPrice, unit_price * quantity AS lineTotal FROM order_items WHERE order_id = ? ORDER BY rowid`).all(id) as OrderHistoryDetail["items"];
-    return { ...summary(row), recipient: { fullName: row.recipientName, phone: row.recipientPhone, address: row.recipientAddress }, items };
+    const [items] = await db.execute<(RowDataPacket & Omit<OrderHistoryDetail["items"][number], "unitPrice" | "lineTotal"> & { unitPrice: string; lineTotal: string })[]>(`SELECT product_id AS productId, product_name AS productName, color, size, quantity,
+      unit_price AS unitPrice, unit_price * quantity AS lineTotal FROM order_items WHERE order_id = ?`, [id]);
+    items.sort((a, b) => JSON.stringify([a.productId, a.color, a.size]).localeCompare(JSON.stringify([b.productId, b.color, b.size])));
+    return { ...summary(row), recipient: { fullName: row.recipientName, phone: row.recipientPhone, address: row.recipientAddress }, items: items.map(item => ({ ...item, unitPrice: orderInteger(item.unitPrice), lineTotal: orderInteger(item.lineTotal) })) };
   },
-  customers() {
-    const rows = getDatabase().prepare("SELECT id, full_name AS fullName, email FROM users WHERE role = 'CUSTOMER' ORDER BY full_name, email, id").all() as OrderCustomer[];
+  async customers() {
+    const [rows] = await getPool().execute<(RowDataPacket & OrderCustomer)[]>("SELECT id, full_name AS fullName, email FROM users WHERE role = 'CUSTOMER' ORDER BY full_name, email, id");
     return rows.map(row => ({ ...row }));
   },
 };

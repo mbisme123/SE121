@@ -13,13 +13,13 @@ export interface SalesReportReader {
 }
 
 export interface OrderHistoryReader {
-  list(scope: HistoryScope, filters: HistoryFilters): OrderHistoryPage;
-  detail(scope: HistoryScope, id: string): OrderHistoryDetail | null;
-  customers(): OrderCustomer[];
+  list(scope: HistoryScope, filters: HistoryFilters): Promise<OrderHistoryPage>;
+  detail(scope: HistoryScope, id: string): Promise<OrderHistoryDetail | null>;
+  customers(): Promise<OrderCustomer[]>;
 }
 
 export interface OrderRepository {
-  place(customerId: string, input: OrderInput): { order: OrderReceipt; replayed: boolean };
+  place(customerId: string, input: OrderInput): Promise<{ order: OrderReceipt; replayed: boolean }>;
 }
 
 export type RegistrationInput = NonNullable<ReturnType<typeof parseRegistrationInput>>;

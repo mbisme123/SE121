@@ -47,13 +47,13 @@ function scope(user: PublicUser): HistoryScope {
 
 export function createOrderHistoryService(reader: OrderHistoryReader) {
   return {
-    list(user: PublicUser, query: URLSearchParams) {
+    async list(user: PublicUser, query: URLSearchParams) {
       const filters = parseHistoryFilters(query, user.role === "ADMIN");
       return filters ? reader.list(scope(user), filters) : null;
     },
-    detail(user: PublicUser, id: string) {
+    async detail(user: PublicUser, id: string) {
       return id.length > 0 && id.length <= 100 ? reader.detail(scope(user), id) : null;
     },
-    customers(user: PublicUser) { return user.role === "ADMIN" ? reader.customers() : []; },
+    async customers(user: PublicUser) { return user.role === "ADMIN" ? reader.customers() : []; },
   };
 }

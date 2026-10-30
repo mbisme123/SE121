@@ -16,6 +16,12 @@ export class OrderConflict extends Error {
   constructor(code: OrderConflict["code"], message: string) { super(message); this.code = code; }
 }
 
+export function orderInteger(value: string | number): number {
+  const integer = Number(value);
+  if (!Number.isSafeInteger(integer) || integer < 0) throw new RangeError("Order value must be a nonnegative safe integer");
+  return integer;
+}
+
 export function parseOrderInput(value: unknown): OrderInput | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -40,7 +46,7 @@ export function parseOrderInput(value: unknown): OrderInput | null {
 
 export function createOrderService(repository: OrderRepository) {
   return {
-    place(customer: PublicUser, value: unknown) {
+    async place(customer: PublicUser, value: unknown) {
       if (customer.role !== "CUSTOMER") return null;
       const input = parseOrderInput(value);
       return input ? repository.place(customer.id, input) : null;

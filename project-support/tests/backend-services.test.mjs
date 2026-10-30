@@ -1,26 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { createAuthService } from "../../lib/auth-service.ts";
 import { createInventoryService, createInventorySubmissionParser } from "../../lib/inventory-service.ts";
 import { createCatalogService } from "../../lib/catalog-service.ts";
 import { createOrderLifecycleService, OrderLifecycleForbidden } from "../../lib/order-lifecycle.ts";
 
-test("order lifecycle HTTP adapter uses the service composed by backend", async () => {
-  const [adapter, backend] = await Promise.all([
-    readFile(new URL("../../lib/order-lifecycle-api.ts", import.meta.url), "utf8"),
-    readFile(new URL("../../lib/backend.ts", import.meta.url), "utf8"),
-  ]);
-  assert.match(adapter, /import \{[^}]*orderLifecycleService[^}]*\} from "\.\/backend\.ts"/s);
-  assert.doesNotMatch(adapter, /order-lifecycle-repository|createOrderLifecycleService/);
-  assert.match(backend, /createOrderLifecycleService\(orderLifecycleRepository\)/);
+test("lifecycle HTTP adapter awaits a missing-order result before returning 404", async () => {
+  const { customerOrderUpdate } = await import("../../lib/order-lifecycle-api.ts");
+  const { authService } = await import("../../lib/auth-server.ts");
+  const { orderLifecycleService } = await import("../../lib/order-backend.ts");
+  const originalSession = authService.session, originalChange = orderLifecycleService.change;
+  authService.session = async () => ({ id: "buyer", fullName: "Buyer", email: "buyer@gmail.com", role: "CUSTOMER" });
+  orderLifecycleService.change = async () => false;
+  try {
+    const response = await customerOrderUpdate(new Request("http://local.test/api/orders/missing", {
+      method: "PATCH", headers: { Origin: "http://local.test", "Content-Type": "application/json" }, body: JSON.stringify({ orderStatus: "CANCELLED" }),
+    }), { params: Promise.resolve({ id: "missing" }) });
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, "NOT_FOUND");
+  } finally { authService.session = originalSession; orderLifecycleService.change = originalChange; }
 });
 
-test("order lifecycle service delegates through its repository and blocks customer-only operations first", () => {
+test("order lifecycle service delegates through its repository and blocks customer-only operations first", async () => {
   const calls = [];
   const storageFailure = new Error("fixture storage failure");
   const service = createOrderLifecycleService({
-    change(actor, id, update) {
+    async change(actor, id, update) {
       calls.push([actor, id, update]);
       if (id === "error") throw storageFailure;
       return id !== "missing";
@@ -31,11 +36,11 @@ test("order lifecycle service delegates through its repository and blocks custom
   const confirmed = { orderStatus: "CONFIRMED" };
   const cancelled = { orderStatus: "CANCELLED" };
 
-  assert.equal(service.change(admin, "order", confirmed), true);
-  assert.equal(service.change(customer, "missing", cancelled), false);
-  assert.throws(() => service.change(admin, "error", confirmed), cause => cause === storageFailure);
-  assert.throws(() => service.change(customer, "order", confirmed), OrderLifecycleForbidden);
-  assert.throws(() => service.change(customer, "order", { paymentStatus: "PAID" }), OrderLifecycleForbidden);
+  assert.equal(await service.change(admin, "order", confirmed), true);
+  assert.equal(await service.change(customer, "missing", cancelled), false);
+  await assert.rejects(() => service.change(admin, "error", confirmed), cause => cause === storageFailure);
+  await assert.rejects(() => service.change(customer, "order", confirmed), OrderLifecycleForbidden);
+  await assert.rejects(() => service.change(customer, "order", { paymentStatus: "PAID" }), OrderLifecycleForbidden);
   assert.deepEqual(calls, [
     [admin, "order", confirmed],
     [customer, "missing", cancelled],

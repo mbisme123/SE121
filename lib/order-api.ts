@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server.js";
-import { authService, orderService } from "./backend.ts";
+import { authService } from "./auth-server.ts";
+import { orderService } from "./order-backend.ts";
 import { cookieValue, error, noStore, readJson, sameOrigin } from "./http.ts";
 import { OrderConflict } from "./orders.ts";
 
@@ -12,7 +13,7 @@ export async function placeOrder(request: Request) {
   if (expectedCustomer !== null && expectedCustomer !== user.id)
     return error("CHECKOUT_ACCOUNT_CHANGED", "Tài khoản đã thay đổi. Vui lòng đăng nhập lại tài khoản đang xác nhận đơn.", 409);
   try {
-    const result = orderService.place(user, await readJson(request, 20000));
+    const result = await orderService.place(user, await readJson(request, 20000));
     if (!result) return error("VALIDATION_ERROR", "Kiểm tra thông tin giao hàng, màu, size và số lượng (1–10 mỗi lựa chọn, tối đa 50 lựa chọn).", 422);
     return NextResponse.json({ ok: true, data: result }, { status: result.replayed ? 200 : 201, headers: noStore() });
   } catch (cause) {

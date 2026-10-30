@@ -16,9 +16,9 @@ export function parseOrderUpdate(value: unknown): OrderUpdate | null {
   return orderStatuses.includes(raw.orderStatus as OrderStatus) ? { orderStatus: raw.orderStatus as OrderStatus } : null;
 }
 
-export function createOrderLifecycleService(repository: { change(actor: PublicUser, id: string, update: OrderUpdate): boolean }) {
+export function createOrderLifecycleService(repository: { change(actor: PublicUser, id: string, update: OrderUpdate): Promise<boolean> }) {
   return {
-    change(actor: PublicUser, id: string, update: OrderUpdate) {
+    async change(actor: PublicUser, id: string, update: OrderUpdate) {
       if (actor.role !== "ADMIN" && (!("orderStatus" in update) || update.orderStatus !== "CANCELLED"))
         throw new OrderLifecycleForbidden("Khách hàng chỉ được hủy đơn của mình khi còn chờ xác nhận.");
       return repository.change(actor, id, update);
