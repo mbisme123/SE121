@@ -43,24 +43,24 @@ export function parseSalesFilters(query: URLSearchParams, pdf = false): SalesFil
 
 const emptyTotals = () => ({ orderCount: BigInt(0), unitsSold: BigInt(0), revenue: BigInt(0), shipping: BigInt(0), orderTotal: BigInt(0), estimatedCost: BigInt(0), estimatedProfit: BigInt(0) });
 type BigTotals = ReturnType<typeof emptyTotals>;
-function safe(value: bigint): number {
+export function reportInteger(value: bigint): number {
   if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) throw new ReportTotalOverflow();
   return Number(value);
 }
 function numbers(totals: BigTotals): SalesTotals {
-  return { orderCount: safe(totals.orderCount), unitsSold: safe(totals.unitsSold), revenue: safe(totals.revenue), shipping: safe(totals.shipping), orderTotal: safe(totals.orderTotal), estimatedCost: safe(totals.estimatedCost), estimatedProfit: safe(totals.estimatedProfit) };
+  return { orderCount: reportInteger(totals.orderCount), unitsSold: reportInteger(totals.unitsSold), revenue: reportInteger(totals.revenue), shipping: reportInteger(totals.shipping), orderTotal: reportInteger(totals.orderTotal), estimatedCost: reportInteger(totals.estimatedCost), estimatedProfit: reportInteger(totals.estimatedProfit) };
 }
 
 export function createSalesReportService(reader: SalesReportReader) {
   return {
-    report(filters: SalesFilters, allProducts = false): SalesReport {
-      const snapshot = reader.read(filters.fromMs, filters.toMs);
+    async report(filters: SalesFilters, allProducts = false): Promise<SalesReport> {
+      const snapshot = await reader.read(filters.fromMs, filters.toMs);
       const totals = emptyTotals();
       const periods = new Map<string, BigTotals>();
       const orders = new Map<string, { key: string; createdAt: bigint }>();
       const products = new Map<string, { name: string; latest: bigint; orderId: string; totals: BigTotals }>();
       for (const order of snapshot.orders) {
-        const day = new Date(safe(order.createdAt) + 7 * 3600000).toISOString().slice(0, 10);
+        const day = new Date(reportInteger(order.createdAt) + 7 * 3600000).toISOString().slice(0, 10);
         const key = day.slice(0, filters.groupBy === "year" ? 4 : filters.groupBy === "month" ? 7 : 10);
         const period = periods.get(key) ?? emptyTotals();
         periods.set(key, period);

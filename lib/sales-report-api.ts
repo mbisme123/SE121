@@ -16,7 +16,7 @@ async function report(request: Request, pdf: boolean) {
     if (user.role !== "ADMIN") return failure("FORBIDDEN", "Báo cáo chỉ dành cho quản trị viên.", 403);
     const filters = parseSalesFilters(new URL(request.url).searchParams, pdf);
     if (!filters) return failure("VALIDATION_ERROR", "Kiểm tra ngày, cách nhóm và trang. Cần cả từ ngày và đến ngày hợp lệ, không lặp tham số.", 422);
-    const result = salesReportService.report(filters, pdf);
+    const result = await salesReportService.report(filters, pdf);
     if (!pdf) return NextResponse.json({ ok: true, data: result }, { headers });
     const { renderSalesPdf } = await import("./sales-report-pdf.ts");
     const bytes = await renderSalesPdf(result);

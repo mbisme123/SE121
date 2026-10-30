@@ -6,10 +6,10 @@ import type { SalesSnapshot } from "./sales-reports.ts";
 import type { StockAlertPage } from "./stock-alerts.ts";
 import type { PoolConnection } from "mysql2/promise";
 
-export interface StockAlertReader { list(page: number): StockAlertPage; }
+export interface StockAlertReader { list(page: number): Promise<StockAlertPage>; }
 
 export interface SalesReportReader {
-  read(from: number, to: number): SalesSnapshot;
+  read(from: number, to: number): Promise<SalesSnapshot>;
 }
 
 export interface OrderHistoryReader {
