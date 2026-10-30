@@ -1,5 +1,6 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required");
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 const { getPool } = await import("../../lib/database.ts");
@@ -8,6 +9,26 @@ after(() => pool.end());
 await pool.execute("DELETE FROM inventory WHERE id IN ('sku-one','sku-no-image')");
 const { catalogGET, catalogImageGET } = await import("../../lib/store-catalog.ts");
 const { readCart, productImage } = await import("../../lib/catalog.ts");
+const runCatalogSeed = (env = {}) => spawnSync(process.execPath, ["--experimental-strip-types", "scripts/seed-catalog.mjs"], {
+  env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: "test", ...env },
+  encoding: "utf8",
+  timeout: 15000,
+  windowsHide: true,
+});
+
+test("catalog seed refuses production and unsafe database names before opening a pool", () => {
+  const production = runCatalogSeed({ NODE_ENV: "production" });
+  assert.notEqual(production.status, 0);
+  assert.equal(production.error, undefined);
+  assert.match(production.stderr, /only available in development or test/);
+
+  const unsafe = new URL(process.env.TEST_DATABASE_URL);
+  unsafe.pathname = "/forme";
+  const unsafeDatabase = runCatalogSeed({ DATABASE_URL: unsafe.toString() });
+  assert.notEqual(unsafeDatabase.status, 0);
+  assert.equal(unsafeDatabase.error, undefined);
+  assert.match(unsafeDatabase.stderr, /database name must end in _dev or _test/);
+});
 
 test("public storefront reflects inventory and color images without exposing protected data", async () => {
   const db = pool;

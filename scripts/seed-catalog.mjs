@@ -4,6 +4,10 @@ import { getPool, withTransaction } from "../lib/database.ts";
 import { inventorySizes, normalizeInventorySearch, parseInventoryInput } from "../lib/inventory.ts";
 import sharp from "sharp";
 
+if (process.env.NODE_ENV && !["development", "test"].includes(process.env.NODE_ENV)) throw new Error("Catalog seed is only available in development or test");
+if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
+const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.slice(1));
+if (!/_(?:dev|test)$/.test(databaseName)) throw new Error("DATABASE_URL database name must end in _dev or _test");
 const pool = getPool();
 try {
   const manifest = JSON.parse(readFileSync(new URL("../assets/catalog/manifest.json", import.meta.url), "utf8"));
