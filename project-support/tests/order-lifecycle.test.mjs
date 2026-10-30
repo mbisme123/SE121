@@ -28,10 +28,14 @@ const admin = await createManagedUser({ fullName: 'Lifecycle Admin', email: 'tas
 const cookies = new Map(await Promise.all([buyer, other, admin].map(async user => [user.id, `forme_session=${await createSession(user.id)}`])));
 const origin = 'http://local.test';
 const context = id => ({ params: Promise.resolve({ id }) });
-async function order() {
+async function order(multiLine = false) {
   const id = prefix + randomUUID();
-  await inventoryWriter.create(id, { input: { name: 'Lifecycle shirt', category: 'Áo', gender: 'Unisex', quantity: 10, price: 100000, fabric: 'Cotton', care: 'Wash' }, colors: [{ id: `${id}-black`, name: 'Black', hex: '#000000', image: new Uint8Array([1]), quantity: 10, warningQuantity: 1, sizes: [{ size: 'M', quantity: 10, warningQuantity: 1 }] }] });
-  const input = { idempotencyKey: randomUUID(), paymentMethod: 'CASH', fullName: 'Buyer Name', phone: '0901234567', address: 'Fixture address', items: [{ productId: id, color: 'Black', size: 'M', quantity: 2 }] };
+  const colors = [{ id: `${id}-black`, name: 'Black', hex: '#000000', image: new Uint8Array([1]), quantity: 10, warningQuantity: 1, sizes: multiLine ? [{ size: 'M', quantity: 6, warningQuantity: 1 }, { size: 'L', quantity: 4, warningQuantity: 1 }] : [{ size: 'M', quantity: 10, warningQuantity: 1 }] }];
+  if (multiLine) colors.push({ id: `${id}-white`, name: 'White', hex: '#ffffff', image: new Uint8Array([2]), quantity: 5, warningQuantity: 1, sizes: [{ size: 'M', quantity: 5, warningQuantity: 1 }] });
+  await inventoryWriter.create(id, { input: { name: 'Lifecycle shirt', category: 'Áo', gender: 'Unisex', quantity: multiLine ? 15 : 10, price: 100000, fabric: 'Cotton', care: 'Wash' }, colors });
+  const items = [{ productId: id, color: 'Black', size: 'M', quantity: 2 }];
+  if (multiLine) items.push({ productId: id, color: 'Black', size: 'L', quantity: 1 }, { productId: id, color: 'White', size: 'M', quantity: 2 });
+  const input = { idempotencyKey: randomUUID(), paymentMethod: 'CASH', fullName: 'Buyer Name', phone: '0901234567', address: 'Fixture address', items };
   const response = await placeOrder(new Request(`${origin}/api/orders`, { method: 'POST', headers: { Origin: origin, Cookie: cookies.get(buyer.id), 'Content-Type': 'application/json' }, body: JSON.stringify(input) }));
   assert.equal(response.status, 201);
   return { productId: id, id: (await response.json()).data.order.id, input };
@@ -178,4 +182,40 @@ test('different customers can cancel concurrent orders sharing stock without dup
   assert.equal((await row('SELECT quantity FROM inventory_color_sizes WHERE color_id = ?', saved.productId + '-black')).quantity, 10);
   assert.equal((await row("SELECT count(*) AS n FROM order_lifecycle WHERE order_id IN (?, ?) AND status = 'CANCELLED'", saved.id, second)).n, '2');
   assert.equal((await row('SELECT count(*) AS n FROM order_items WHERE order_id IN (?, ?)', saved.id, second)).n, '2');
+});
+
+test('cumulative multi-line restoration exceeding the product cap rolls back every size and aggregate', async () => {
+  const saved = await order(true);
+  const black = saved.productId + '-black', white = saved.productId + '-white';
+  await db.execute("UPDATE inventory_color_sizes SET quantity = CASE WHEN color_id = ? THEN 299997 WHEN size = 'L' THEN 300000 ELSE 400000 END WHERE color_id IN (?, ?)", [white, black, white]);
+  await db.execute('UPDATE inventory_colors SET quantity = CASE WHEN id = ? THEN 700000 ELSE 299997 END WHERE inventory_id = ?', [black, saved.productId]);
+  await db.execute('UPDATE inventory SET quantity = 999997 WHERE id = ?', [saved.productId]);
+  const response = await change(saved.id, { orderStatus: 'CANCELLED' }, buyer);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, 'ORDER_STATE_CONFLICT');
+  assert.equal(await stock(saved.productId), 999997);
+  const [colors] = await db.execute('SELECT id, quantity FROM inventory_colors WHERE inventory_id = ? ORDER BY id', [saved.productId]);
+  assert.deepEqual(colors, [{ id: black, quantity: 700000 }, { id: white, quantity: 299997 }]);
+  const [sizes] = await db.execute('SELECT color_id, size, quantity FROM inventory_color_sizes WHERE color_id IN (?, ?) ORDER BY color_id, size', [black, white]);
+  assert.deepEqual(sizes, [{ color_id: black, size: 'L', quantity: 300000 }, { color_id: black, size: 'M', quantity: 400000 }, { color_id: white, size: 'M', quantity: 299997 }]);
+  assert.equal((await row('SELECT count(*) AS n FROM order_lifecycle WHERE order_id = ?', saved.id)).n, '0');
+  assert.equal((await row('SELECT count(*) AS n FROM order_items WHERE order_id = ?', saved.id)).n, '3');
+});
+
+test('simultaneous multi-line cancellations restore every size, color and product exactly once', async () => {
+  const saved = await order(true);
+  const black = saved.productId + '-black', white = saved.productId + '-white';
+  assert.equal(await stock(saved.productId), 10);
+  const [deducted] = await db.execute('SELECT color_id, size, quantity FROM inventory_color_sizes WHERE color_id IN (?, ?) ORDER BY color_id, size', [black, white]);
+  assert.deepEqual(deducted, [{ color_id: black, size: 'L', quantity: 3 }, { color_id: black, size: 'M', quantity: 4 }, { color_id: white, size: 'M', quantity: 3 }]);
+  const responses = await Promise.all(Array.from({ length: 6 }, (_, index) => change(saved.id, { orderStatus: 'CANCELLED' }, index % 2 ? admin : buyer)));
+  assert.deepEqual(responses.map(response => response.status), [200, 200, 200, 200, 200, 200]);
+  assert.equal((await change(saved.id, { orderStatus: 'CANCELLED' }, buyer)).status, 200);
+  assert.equal(await stock(saved.productId), 15);
+  const [colors] = await db.execute('SELECT id, quantity FROM inventory_colors WHERE inventory_id = ? ORDER BY id', [saved.productId]);
+  assert.deepEqual(colors, [{ id: black, quantity: 10 }, { id: white, quantity: 5 }]);
+  const [sizes] = await db.execute('SELECT color_id, size, quantity FROM inventory_color_sizes WHERE color_id IN (?, ?) ORDER BY color_id, size', [black, white]);
+  assert.deepEqual(sizes, [{ color_id: black, size: 'L', quantity: 4 }, { color_id: black, size: 'M', quantity: 6 }, { color_id: white, size: 'M', quantity: 5 }]);
+  assert.equal((await row("SELECT count(*) AS n FROM order_lifecycle WHERE order_id = ? AND status = 'CANCELLED'", saved.id)).n, '1');
+  assert.equal((await row('SELECT count(*) AS n FROM order_items WHERE order_id = ?', saved.id)).n, '3');
 });

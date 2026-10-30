@@ -22,6 +22,13 @@ export function orderInteger(value: string | number): number {
   return integer;
 }
 
+const orderLineCollator = new Intl.Collator("vi", { usage: "sort", sensitivity: "variant", ignorePunctuation: false, numeric: false, caseFirst: "false" });
+export function compareOrderLines(a: Pick<OrderLine, "productId" | "color" | "size">, b: Pick<OrderLine, "productId" | "color" | "size">): number {
+  const left = JSON.stringify([a.productId, a.color, a.size]), right = JSON.stringify([b.productId, b.color, b.size]);
+  // Unicode collation ties need a binary order so input order cannot change request hashes.
+  return orderLineCollator.compare(left, right) || (left < right ? -1 : left > right ? 1 : 0);
+}
+
 export function parseOrderInput(value: unknown): OrderInput | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -40,7 +47,7 @@ export function parseOrderInput(value: unknown): OrderInput | null {
     seen.add(key);
     items.push(item);
   }
-  items.sort((a, b) => JSON.stringify([a.productId, a.color, a.size]).localeCompare(JSON.stringify([b.productId, b.color, b.size])));
+  items.sort(compareOrderLines);
   return { idempotencyKey: raw.idempotencyKey, paymentMethod: "CASH", fullName, phone, address, items };
 }
 

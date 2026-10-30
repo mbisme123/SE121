@@ -1,6 +1,6 @@
 import { getPool } from "./database.ts";
 import type { RowDataPacket } from "mysql2/promise";
-import { orderInteger } from "./orders.ts";
+import { compareOrderLines, orderInteger } from "./orders.ts";
 import type { OrderHistoryReader } from "./backend-contracts.ts";
 import type { HistoryScope, OrderCustomer, OrderHistorySummary, OrderHistoryDetail } from "./order-history.ts";
 
@@ -52,7 +52,7 @@ export const orderHistoryReader: OrderHistoryReader = {
     if (!row) return null;
     const [items] = await db.execute<(RowDataPacket & Omit<OrderHistoryDetail["items"][number], "unitPrice" | "lineTotal"> & { unitPrice: string; lineTotal: string })[]>(`SELECT product_id AS productId, product_name AS productName, color, size, quantity,
       unit_price AS unitPrice, unit_price * quantity AS lineTotal FROM order_items WHERE order_id = ?`, [id]);
-    items.sort((a, b) => JSON.stringify([a.productId, a.color, a.size]).localeCompare(JSON.stringify([b.productId, b.color, b.size])));
+    items.sort(compareOrderLines);
     return { ...summary(row), recipient: { fullName: row.recipientName, phone: row.recipientPhone, address: row.recipientAddress }, items: items.map(item => ({ ...item, unitPrice: orderInteger(item.unitPrice), lineTotal: orderInteger(item.lineTotal) })) };
   },
   async customers() {

@@ -1,6 +1,6 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required");
 if (!new URL(process.env.TEST_DATABASE_URL).pathname.endsWith("_test")) throw new Error("Tests require a dedicated _test database");
@@ -68,6 +68,12 @@ test("cash order uses server prices, decrements exact colors across sizes and sa
   assert.equal(await stock("purchase-black"), 5);
   assert.equal(await stock("purchase-white"), 4);
   assert.equal(await total("purchase"), 9);
+  const [sizes] = await db.execute("SELECT color_id, size, quantity FROM inventory_color_sizes WHERE color_id IN (?, ?) ORDER BY color_id, size", [prefix + "purchase-black", prefix + "purchase-white"]);
+  assert.deepEqual(sizes, [
+    { color_id: prefix + "purchase-black", size: "L", quantity: 1 },
+    { color_id: prefix + "purchase-black", size: "M", quantity: 4 },
+    { color_id: prefix + "purchase-white", size: "M", quantity: 4 },
+  ]);
   const saved = await row("SELECT * FROM orders WHERE id=?", order.id);
   assert.equal(saved.user_id, customer.id);
   assert.equal(saved.address, data.address);
@@ -215,4 +221,42 @@ test("reversed multi-product carts from two customers lock consistently and pres
     assert.equal(await total(id), 0);
     assert.equal(Number((await row("SELECT count(*) AS n FROM order_items WHERE product_id = ?", prefix + id)).n), 3);
   }
+});
+
+test("locale-divergent carts and Unicode collation ties share a fixed order, hash, receipt and history", async () => {
+  const { parseOrderInput } = await import("../../lib/orders.ts");
+  const { orderHistoryReader } = await import("../../lib/order-history-repository.ts");
+  const colors = ["Đậm", "Đào", "Á", "A\u0301"];
+  const english = [...colors].sort(new Intl.Collator("en").compare);
+  const vietnamese = [...colors].reverse().sort(new Intl.Collator("vi").compare);
+  assert.deepEqual(english.slice(-2), ["Đậm", "Đào"]);
+  assert.deepEqual(vietnamese.slice(-2), ["Đào", "Đậm"]);
+  const id = prefix + "locale";
+  await inventoryWriter.create(id, {
+    input: { name: "Locale shirt", category: "Áo", quantity: 12, price: 99000, fabric: "Cotton", care: "Wash" },
+    colors: colors.map((name, index) => ({ id: `${id}-${index}`, name, hex: "#000000", quantity: 3, warningQuantity: 1, image: new Uint8Array([1]), sizes: [{ size: "M", quantity: 3, warningQuantity: 1 }] })),
+  });
+  const item = color => ({ productId: id, color, size: "M", quantity: 1 });
+  const input = body(english.map(item));
+  const reordered = { ...input, items: vietnamese.map(item) };
+  const expectedColors = ["A\u0301", "Á", "Đào", "Đậm"];
+  const expected = { ...input, items: expectedColors.map(item) };
+  const expectedHash = createHash("sha256").update(JSON.stringify(expected)).digest("hex");
+  for (const value of [input, reordered]) {
+    const canonical = parseOrderInput(value);
+    assert.deepEqual(canonical.items.map(line => line.color), expectedColors);
+    assert.equal(createHash("sha256").update(JSON.stringify(canonical)).digest("hex"), expectedHash);
+  }
+  const response = await placeOrder(request(input));
+  assert.equal(response.status, 201);
+  const receipt = (await response.json()).data.order;
+  const replay = await placeOrder(request(reordered));
+  assert.equal(replay.status, 200);
+  assert.deepEqual((await replay.json()).data.order, receipt);
+  assert.equal((await row("SELECT request_hash FROM orders WHERE id = ?", receipt.id)).request_hash, expectedHash);
+  const [saved] = await db.execute("SELECT product_id, product_name, color, size, quantity, unit_price FROM order_items WHERE order_id = ?", [receipt.id]);
+  await db.execute("DELETE FROM order_items WHERE order_id = ?", [receipt.id]);
+  for (const line of saved.reverse()) await db.execute("INSERT INTO order_items (order_id, product_id, product_name, color, size, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?)", [receipt.id, line.product_id, line.product_name, line.color, line.size, line.quantity, line.unit_price]);
+  const history = await orderHistoryReader.detail({ role: "CUSTOMER", customerId: customer.id }, receipt.id);
+  assert.deepEqual(history.items.map(line => line.color), expectedColors);
 });
