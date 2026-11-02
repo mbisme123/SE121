@@ -5,6 +5,7 @@ import type { HistoryScope, HistoryFilters, OrderHistoryPage, OrderHistoryDetail
 import type { SalesSnapshot } from "./sales-reports.ts";
 import type { StockAlertPage } from "./stock-alerts.ts";
 import type { PoolConnection } from "mysql2/promise";
+import type { AdminSaleEvent, SaleEventInput, SaleEventPage } from "./sale-events.ts";
 
 export interface StockAlertReader { list(page: number): Promise<StockAlertPage>; }
 
@@ -72,5 +73,13 @@ export interface CatalogReader {
   published(): Promise<InventoryItem[]>;
 }
 export interface ImageEncoder {
-  encode(file: File): Promise<Uint8Array | null>;
+  encode(file: File, options?: { maxWidth?: number; maxHeight?: number }): Promise<Uint8Array | null>;
+}
+
+export interface SaleEventRepository {
+  list(page: number, now: number): Promise<SaleEventPage>;
+  create(id: string, input: SaleEventInput, banner: Uint8Array, createdAt: number, now: number): Promise<AdminSaleEvent>;
+  replace(id: string, input: SaleEventInput, banner: Uint8Array | undefined, now: number): Promise<AdminSaleEvent | null>;
+  remove(id: string): Promise<boolean>;
+  banner(id: string): Promise<Uint8Array | undefined>;
 }

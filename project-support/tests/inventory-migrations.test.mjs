@@ -65,3 +65,62 @@ test("ordering migration backfills legacy rows and resumes nullable color positi
     }
   }
 });
+
+test("sale event migration is repeatable, preserves commerce data, and guards down", async () => {
+  const eventPool = createPool({ uri: url, supportBigNumbers: true, bigNumberStrings: true });
+  const connection = await eventPool.getConnection();
+  const run = async direction => {
+    const sql = await readFile(new URL(`../../database/migrations/003_sale_events.${direction}.sql`, import.meta.url), "utf8");
+    for (const statement of sql.split(";").map(part => part.trim()).filter(Boolean)) await connection.query(statement);
+  };
+  const count = async table => Number((await connection.query(`SELECT COUNT(*) AS total FROM ${table}`))[0][0].total);
+  try {
+    await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
+    await run("down");
+    await connection.query("SET @FORME_ALLOW_TEST_DOWN = NULL, @FORME_TEST_DATABASE = NULL");
+    const before = { inventory: await count("inventory"), orders: await count("orders") };
+    await run("up");
+    await run("up");
+
+    const [tables] = await connection.execute(`SELECT table_name AS tableName FROM information_schema.tables
+      WHERE table_schema = DATABASE() AND table_name IN ('sale_events','sale_event_products') ORDER BY table_name`);
+    assert.deepEqual(tables.map(row => row.tableName), ["sale_event_products", "sale_events"]);
+    const [checks] = await connection.execute(`SELECT constraint_name FROM information_schema.table_constraints
+      WHERE table_schema = DATABASE() AND table_name IN ('sale_events','sale_event_products') AND constraint_type = 'CHECK'`);
+    assert.equal(checks.length, 3);
+    const [timeColumns] = await connection.execute(`SELECT column_name AS columnName, column_type AS columnType
+      FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'sale_events'
+      AND column_name IN ('starts_at','ends_at') ORDER BY column_name`);
+    assert.deepEqual(timeColumns, [
+      { columnName: "ends_at", columnType: "bigint" },
+      { columnName: "starts_at", columnType: "bigint" },
+    ]);
+    const [foreignKeys] = await connection.execute(`SELECT table_name AS tableName, referenced_table_name AS referencedTableName, delete_rule AS deleteRule
+      FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE()
+      AND table_name = 'sale_event_products' ORDER BY referenced_table_name`);
+    assert.deepEqual(foreignKeys, [
+      { tableName: "sale_event_products", referencedTableName: "inventory", deleteRule: "CASCADE" },
+      { tableName: "sale_event_products", referencedTableName: "sale_events", deleteRule: "CASCADE" },
+    ]);
+    const [indexes] = await connection.execute(`SELECT table_name AS tableName, index_name AS indexName FROM information_schema.statistics
+      WHERE table_schema = DATABASE() AND index_name IN ('sale_events_created','sale_events_schedule','sale_event_products_product')
+      GROUP BY table_name,index_name ORDER BY index_name`);
+    assert.deepEqual(indexes.map(row => row.indexName), ["sale_event_products_product", "sale_events_created", "sale_events_schedule"]);
+    assert.deepEqual({ inventory: await count("inventory"), orders: await count("orders") }, before);
+
+    await assert.rejects(run("down"), /forme_down_migration_requires_test_database/);
+    await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = 'wrong_test'");
+    await assert.rejects(run("down"), /forme_down_migration_requires_test_database/);
+    await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
+    await run("down");
+    await run("down");
+    assert.deepEqual({ inventory: await count("inventory"), orders: await count("orders") }, before);
+  } finally {
+    try {
+      await run("up");
+    } finally {
+      connection.release();
+      await eventPool.end();
+    }
+  }
+});

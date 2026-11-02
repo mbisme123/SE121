@@ -42,6 +42,8 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "order_items",
     "order_lifecycle",
     "orders",
+    "sale_event_products",
+    "sale_events",
     "sessions",
     "users",
   ]);
@@ -70,6 +72,8 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_lifecycle", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
     { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
     { tableName: "orders", columnName: "user_id", referencedTableName: "users", deleteRule: "RESTRICT" },
+    { tableName: "sale_event_products", columnName: "event_id", referencedTableName: "sale_events", deleteRule: "CASCADE" },
+    { tableName: "sale_event_products", columnName: "product_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
     { tableName: "sessions", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
   ]);
 
@@ -77,7 +81,8 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     SELECT table_name AS tableName, index_name AS indexName
     FROM information_schema.statistics
     WHERE table_schema = DATABASE()
-      AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_items_order', 'orders_customer_history', 'orders_history')
+      AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_items_order', 'orders_customer_history', 'orders_history',
+        'sale_event_products_product', 'sale_events_created', 'sale_events_schedule')
     GROUP BY table_name, index_name
     ORDER BY table_name, index_name`);
   assert.deepEqual(indexes, [
@@ -85,6 +90,9 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_items", indexName: "order_items_order" },
     { tableName: "orders", indexName: "orders_customer_history" },
     { tableName: "orders", indexName: "orders_history" },
+    { tableName: "sale_event_products", indexName: "sale_event_products_product" },
+    { tableName: "sale_events", indexName: "sale_events_created" },
+    { tableName: "sale_events", indexName: "sale_events_schedule" },
     { tableName: "sessions", indexName: "sessions_user_id" },
   ]);
 
@@ -132,13 +140,18 @@ test("MySQL identifiers and idempotency keys are case-sensitive while email is n
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downSql = await readFile(new URL("../../database/migrations/001_initial.down.sql", import.meta.url), "utf8");
-  const guardSql = downSql.split(";").map(part => part.trim()).filter(Boolean).slice(0, 4).join(";");
+  const downMigrations = await Promise.all(["003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+    name,
+    sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
+  })));
   const developmentPool = createPool({ uri: developmentDatabaseUrl });
   const developmentConnection = await developmentPool.getConnection();
   try {
     await developmentConnection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
-    await assert.rejects(runSql(developmentConnection, guardSql), /forme_down_migration_requires_test_database/i);
+    for (const migration of downMigrations) {
+      const guardSql = migration.sql.split(";").map(part => part.trim()).filter(Boolean).slice(0, 4).join(";");
+      await assert.rejects(runSql(developmentConnection, guardSql), /forme_down_migration_requires_test_database/i, migration.name);
+    }
   } finally {
     developmentConnection.release();
     await developmentPool.end();
@@ -148,9 +161,12 @@ test("MySQL down migration is restricted to an explicit test database", async ()
 
   try {
     await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = 'forme_production'");
-    await assert.rejects(runSql(connection, downSql), /forme_down_migration_requires_test_database/i);
+    for (const migration of downMigrations) {
+      const guardSql = migration.sql.split(";").map(part => part.trim()).filter(Boolean).slice(0, 4).join(";");
+      await assert.rejects(runSql(connection, guardSql), /forme_down_migration_requires_test_database/i, migration.name);
+    }
     await connection.query("SET @FORME_TEST_DATABASE = DATABASE()");
-    await runSql(connection, downSql);
+    for (const migration of downMigrations) await runSql(connection, migration.sql);
     const [tables] = await connection.query(
       "SELECT COUNT(*) AS count FROM information_schema.tables WHERE table_schema = DATABASE()",
     );
