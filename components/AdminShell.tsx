@@ -20,6 +20,7 @@ export function AdminShell({
         </Link>
         <div className="admin-user">
           <span>{userName}</span>
+          <Link href="/admin/events">Event giảm giá</Link>
           <Link href="/">Xem cửa hàng</Link>
         </div>
       </header>

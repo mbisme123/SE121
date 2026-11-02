@@ -17,6 +17,7 @@ export function NavigationSidebar({ admin = false }: { admin?: boolean }) {
     { label: "Báo cáo bán hàng", href: "/admin" },
     { label: "Tạo tài khoản", href: "/admin/users/new" },
     { label: "Kho hàng", href: "/admin/inventory" },
+    { label: "Event giảm giá", href: "/admin/events" },
     { label: "Lịch sử mua hàng", href: "/admin/orders" },
     { label: "Cửa hàng", href: "/" },
   ] : [
