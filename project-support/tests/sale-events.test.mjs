@@ -265,6 +265,7 @@ test("sale event admin API creates, lists, replaces, previews and deletes events
   assert.equal(response.status, 201);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   let event = (await response.json()).data.event;
+  assert.equal(event.bannerUrl, `/api/admin/events/${event.id}/banner`);
   assert.equal(event.products[0].productName, `Sản phẩm ${ids.rollback}`);
   assert.equal(event.products[0].basePrice, 200000);
 

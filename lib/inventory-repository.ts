@@ -1,7 +1,7 @@
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { getPool, withTransaction } from "./database.ts";
 import { InventoryChangedError, normalizeInventorySearch, type InventoryColor, type InventoryItem, type StoredInventoryColor, type InventorySizeStock } from "./inventory.ts";
-import type { InventoryReader, InventoryWriter, InventoryColorReader, CatalogReader, ImageReader } from "./backend-contracts.ts";
+import type { InventoryReader, InventoryWriter, InventoryColorReader, InventoryCatalogReader, ImageReader } from "./backend-contracts.ts";
 
 type Database = Pool | PoolConnection;
 type ItemRow = RowDataPacket & Omit<InventoryItem, "colors" | "price" | "version"> & { price: string; version: string };
@@ -111,9 +111,9 @@ export const imageReader: ImageReader = {
   },
 };
 
-export const catalogReader: CatalogReader = {
-  async published() {
-    const db = getPool();
+export const catalogReader: InventoryCatalogReader = {
+  async published(connection) {
+    const db = connection ?? getPool();
     const [items] = await db.execute<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE EXISTS (SELECT 1 FROM inventory_colors WHERE inventory_id = inventory.id) ORDER BY sort_order DESC, id DESC`);
     const [colors] = await db.execute<(ColorRow & { inventory_id: string })[]>("SELECT id, inventory_id, name, hex, quantity, warning_quantity AS warningQuantity FROM inventory_colors ORDER BY inventory_id, position, id");
     const sizes = await readSizeStock(db);

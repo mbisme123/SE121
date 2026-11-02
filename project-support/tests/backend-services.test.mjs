@@ -112,17 +112,19 @@ test("inventory service and parser work without a storage driver, HTTP handlers 
 });
 
 test("catalog uses a read-only repository and does not publish internal color fields", async () => {
-  const service = createCatalogService({ published: async () => [{
+  const service = createCatalogService({ snapshot: async () => ({ items: [{
     id: "sample", name: "Áo cotton nữ", gender: "Nữ", version: 0, category: "Áo thun", quantity: 999, price: 249000, fabric: "Cotton", care: "Giặt nhẹ", privateNotes: "internal",
     colors: [{ id: "black", name: "Đen", hex: "#000000", quantity: 2, warningQuantity: 5, sizes:[{size:"M",quantity:2,warningQuantity:5}], imageUrl: "/admin-only" }, { id: "white", name: "Trắng", hex: "#ffffff", quantity: 4, warningQuantity: 5, sizes:[{size:"M",quantity:4,warningQuantity:5}], imageUrl: "/admin-only" }],
-  }] });
-  const product = (await service.getProducts())[0];
+  }], activePrices: [], nextChangeAt: null }), publicBanner: async () => undefined }, () => 123);
+  const catalog = await service.getCatalog();
+  const product = catalog.products[0];
   assert.equal(product.quantity, 6);
   assert.equal(product.gender, "Nữ");
   assert.deepEqual(product.colorQuantities, { "Đen": 2, "Trắng": 4 });
   assert.equal(product.colorImages["Đen"], "/api/catalog/images/black");
   assert.equal(JSON.stringify(product).includes("warningQuantity"), false);
   assert.equal(product.privateNotes, undefined);
+  assert.deepEqual({ events: catalog.events, serverTime: catalog.serverTime, nextChangeAt: catalog.nextChangeAt }, { events: [], serverTime: 123, nextChangeAt: null });
 });
 
 test("auth service throttles before credential lookup and still hashes unknown-user passwords", async () => {

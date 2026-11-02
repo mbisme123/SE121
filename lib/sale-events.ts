@@ -21,6 +21,7 @@ export type AdminSaleEventProduct = SaleEventProductInput & {
 
 export type AdminSaleEvent = Omit<SaleEventInput, "products"> & {
   id: string;
+  bannerUrl: string;
   createdAt: number;
   status: SaleEventStatus;
   products: AdminSaleEventProduct[];

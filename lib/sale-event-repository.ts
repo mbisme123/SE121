@@ -1,7 +1,9 @@
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { getPool, withTransaction } from "./database.ts";
-import type { SaleEventRepository } from "./backend-contracts.ts";
+import type { ActiveSaleEventPrice, CatalogReader, CatalogSourceSnapshot, SaleEventRepository } from "./backend-contracts.ts";
+import { catalogReader as inventoryCatalogReader } from "./inventory-repository.ts";
 import {
+  calculateSalePrice,
   EventOverlapError,
   SaleEventProductNotFoundError,
   saleEventStatus,
@@ -25,6 +27,15 @@ type ProductRow = RowDataPacket & {
   discountPercent: number;
   productName: string;
   basePrice: string;
+};
+type ActivePriceRow = RowDataPacket & {
+  productId: string;
+  eventId: string;
+  title: string;
+  description: string | null;
+  discountPercent: number;
+  startsAt: string;
+  endsAt: string;
 };
 
 function safeInteger(value: string): number {
@@ -51,6 +62,7 @@ async function mapEvent(db: Database, row: EventRow, now: number): Promise<Admin
   const enabled = Boolean(row.enabled);
   return {
     id: row.id,
+    bannerUrl: `/api/admin/events/${encodeURIComponent(row.id)}/banner`,
     title: row.title,
     description: row.description,
     startsAt,
@@ -98,6 +110,47 @@ async function replaceProducts(db: PoolConnection, eventId: string, input: SaleE
     await db.execute("INSERT INTO sale_event_products (event_id, product_id, discount_percent) VALUES (?, ?, ?)", [eventId, product.productId, product.discountPercent]);
   }
 }
+
+async function readCatalogSnapshot(db: PoolConnection, now: number): Promise<CatalogSourceSnapshot> {
+  const items = await inventoryCatalogReader.published(db);
+  const [rows] = await db.execute<ActivePriceRow[]>(`SELECT p.product_id AS productId, e.id AS eventId, e.title,
+    e.description, p.discount_percent AS discountPercent, e.starts_at AS startsAt, e.ends_at AS endsAt
+    FROM sale_events e JOIN sale_event_products p ON p.event_id = e.id
+    WHERE e.enabled = 1 AND e.starts_at <= ? AND ? < e.ends_at
+    ORDER BY e.starts_at DESC, e.id DESC, p.product_id`, [now, now]);
+  const activePrices: ActiveSaleEventPrice[] = rows.map(row => ({
+    productId: row.productId,
+    eventId: row.eventId,
+    title: row.title,
+    description: row.description,
+    discountPercent: row.discountPercent,
+    startsAt: safeInteger(row.startsAt),
+    endsAt: safeInteger(row.endsAt),
+  }));
+  const [boundaries] = await db.execute<(RowDataPacket & { nextChangeAt: string | null })[]>(`SELECT MIN(change_at) AS nextChangeAt FROM (
+    SELECT starts_at AS change_at FROM sale_events WHERE enabled = 1 AND starts_at > ?
+    UNION ALL
+    SELECT ends_at AS change_at FROM sale_events WHERE enabled = 1 AND ends_at > ?
+  ) event_boundaries`, [now, now]);
+  return { items, activePrices, nextChangeAt: boundaries[0].nextChangeAt === null ? null : safeInteger(boundaries[0].nextChangeAt) };
+}
+
+export const saleEventCatalogReader: CatalogReader = {
+  snapshot(now) {
+    return withTransaction(db => readCatalogSnapshot(db, now));
+  },
+  publicBanner(id, now) {
+    return withTransaction(async db => {
+      const snapshot = await readCatalogSnapshot(db, now);
+      const prices = new Map(snapshot.items.map(item => [item.id, item.price]));
+      const isPublic = snapshot.activePrices.some(active => active.eventId === id && prices.has(active.productId)
+        && calculateSalePrice(prices.get(active.productId)!, active.discountPercent) < prices.get(active.productId)!);
+      if (!isPublic) return undefined;
+      const [rows] = await db.execute<(RowDataPacket & { banner: Buffer })[]>("SELECT banner FROM sale_events WHERE id = ?", [id]);
+      return rows[0]?.banner;
+    });
+  },
+};
 
 export const saleEventRepository: SaleEventRepository = {
   async list(page, now) {

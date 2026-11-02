@@ -5,6 +5,7 @@ export type Product = {
   gender: "Nam" | "Nữ" | "Unisex";
   price: number;
   original?: number;
+  saleEvent?: ProductSaleEvent;
   image: string;
   colors: string[];
   sizes: string[];
@@ -16,6 +17,28 @@ export type Product = {
   colorHexes?: Record<string, string>;
   colorQuantities?: Record<string, number>;
   colorSizeQuantities?: Record<string, Record<string, number>>;
+};
+
+export type ProductSaleEvent = {
+  id: string;
+  title: string;
+  discountPercent: number;
+  endsAt: number;
+};
+
+export type CatalogEvent = {
+  id: string;
+  title: string;
+  description: string | null;
+  bannerUrl: string;
+  endsAt: number;
+};
+
+export type CatalogPayload = {
+  products: Product[];
+  events: CatalogEvent[];
+  serverTime: number;
+  nextChangeAt: number | null;
 };
 
 const photo = (id: string) =>

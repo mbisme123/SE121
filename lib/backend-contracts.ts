@@ -69,8 +69,26 @@ export interface InventoryColorReader {
 export interface ImageReader {
   image(id: string): Promise<Uint8Array | undefined>;
 }
+export interface InventoryCatalogReader {
+  published(connection?: PoolConnection): Promise<InventoryItem[]>;
+}
+export type ActiveSaleEventPrice = {
+  productId: string;
+  eventId: string;
+  title: string;
+  description: string | null;
+  discountPercent: number;
+  startsAt: number;
+  endsAt: number;
+};
+export type CatalogSourceSnapshot = {
+  items: InventoryItem[];
+  activePrices: ActiveSaleEventPrice[];
+  nextChangeAt: number | null;
+};
 export interface CatalogReader {
-  published(): Promise<InventoryItem[]>;
+  snapshot(now: number): Promise<CatalogSourceSnapshot>;
+  publicBanner(id: string, now: number): Promise<Uint8Array | undefined>;
 }
 export interface ImageEncoder {
   encode(file: File, options?: { maxWidth?: number; maxHeight?: number }): Promise<Uint8Array | null>;
