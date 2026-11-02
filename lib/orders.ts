@@ -2,7 +2,7 @@ import type { PublicUser } from "./auth.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { inventorySizes } from "./inventory.ts";
 
-export type OrderLine = { productId: string; color: string; size: string; quantity: number };
+export type OrderLine = { productId: string; color: string; size: string; quantity: number; expectedUnitPrice?: number };
 export type OrderInput = {
   idempotencyKey: string; paymentMethod: "CASH";
   fullName: string; phone: string; address: string; items: OrderLine[];
@@ -15,6 +15,7 @@ export class OrderConflict extends Error {
   code: "OUT_OF_STOCK" | "IDEMPOTENCY_CONFLICT";
   constructor(code: OrderConflict["code"], message: string) { super(message); this.code = code; }
 }
+export class PriceChangedError extends Error {}
 
 export function orderInteger(value: string | number): number {
   const integer = Number(value);
@@ -41,7 +42,10 @@ export function parseOrderInput(value: unknown): OrderInput | null {
   const seen = new Set<string>();
   for (const line of raw.items) {
     if (!line || typeof line !== "object" || typeof line.productId !== "string" || !line.productId.length || line.productId.length > 100 || typeof line.color !== "string" || !line.color.length || line.color.length > 40 || !inventorySizes.includes(line.size) || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 10) return null;
-    const item: OrderLine = { productId: line.productId, color: line.color, size: line.size, quantity: line.quantity };
+    const hasExpectedUnitPrice = Object.hasOwn(line, "expectedUnitPrice");
+    if (hasExpectedUnitPrice && (typeof line.expectedUnitPrice !== "number" || !Number.isSafeInteger(line.expectedUnitPrice) || line.expectedUnitPrice < 1 || line.expectedUnitPrice > 1_000_000_000)) return null;
+    const item: OrderLine = { productId: line.productId, color: line.color, size: line.size, quantity: line.quantity,
+      ...(hasExpectedUnitPrice ? { expectedUnitPrice: line.expectedUnitPrice as number } : {}) };
     const key = JSON.stringify([item.productId, item.color, item.size]);
     if (seen.has(key)) return null;
     seen.add(key);

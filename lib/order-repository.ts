@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { withTransaction } from "./database.ts";
-import { OrderConflict, orderInteger, type OrderReceipt } from "./orders.ts";
+import { OrderConflict, PriceChangedError, orderInteger, type OrderReceipt } from "./orders.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { syncInventoryTotals } from "./inventory-repository.ts";
+import { calculateSalePrice } from "./sale-events.ts";
 
 type ReceiptRow = RowDataPacket & Omit<OrderReceipt, "subtotal" | "shipping" | "total"> & { request_hash: string; subtotal: string; shipping: string; total: string };
 type ProductRow = RowDataPacket & { name: string; price: string };
+type DiscountRow = RowDataPacket & { discountPercent: number };
 
 export const orderRepository: OrderRepository = {
   async place(customerId, input) {
@@ -29,13 +31,28 @@ export const orderRepository: OrderRepository = {
         const [rows] = await db.execute<ProductRow[]>("SELECT name, price FROM inventory WHERE id = ? FOR UPDATE", [productId]);
         if (rows[0]) products.set(productId, rows[0]);
       }
+      const now = Date.now();
+      const discounts = new Map<string, number>();
+      for (const productId of productIds) {
+        const [rows] = await db.execute<DiscountRow[]>(`SELECT p.discount_percent AS discountPercent
+          FROM sale_event_products p JOIN sale_events e ON e.id = p.event_id
+          WHERE p.product_id = ? AND e.enabled = 1 AND e.starts_at <= ? AND ? < e.ends_at
+          ORDER BY e.starts_at DESC, e.id DESC LIMIT 1 FOR UPDATE`, [productId, now, now]);
+        if (rows[0]) discounts.set(productId, rows[0].discountPercent);
+      }
       const lines = [];
       for (const item of input.items) {
         const product = products.get(item.productId);
         const [variants] = await db.execute<(RowDataPacket & { colorId: string })[]>(`SELECT c.id AS colorId FROM inventory_colors c
           JOIN inventory_color_sizes s ON s.color_id = c.id WHERE c.inventory_id = ? AND c.name = ? AND s.size = ? FOR UPDATE`, [item.productId, item.color, item.size]);
         if (!product || !variants[0]) throw new OrderConflict("OUT_OF_STOCK", "Sản phẩm, màu hoặc size đã chọn không còn trong kho. Vui lòng kiểm tra lại giỏ hàng.");
-        lines.push({ ...item, name: product.name, price: orderInteger(product.price), colorId: variants[0].colorId });
+        const basePrice = orderInteger(product.price);
+        const discount = discounts.get(item.productId);
+        const price = discount === undefined ? basePrice : calculateSalePrice(basePrice, discount);
+        if (item.expectedUnitPrice !== undefined && item.expectedUnitPrice !== price) {
+          throw new PriceChangedError("Giá sản phẩm đã thay đổi. Vui lòng kiểm tra và xác nhận lại.");
+        }
+        lines.push({ ...item, name: product.name, price, colorId: variants[0].colorId });
       }
       const subtotal = orderInteger(lines.reduce((sum, line) => sum + line.price * line.quantity, 0));
       const shipping = subtotal >= 699000 ? 0 : 30000;

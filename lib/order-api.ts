@@ -2,7 +2,7 @@ import { NextResponse } from "next/server.js";
 import { authService } from "./auth-server.ts";
 import { orderService } from "./order-backend.ts";
 import { cookieValue, error, noStore, readJson, sameOrigin } from "./http.ts";
-import { OrderConflict } from "./orders.ts";
+import { OrderConflict, PriceChangedError } from "./orders.ts";
 
 export async function placeOrder(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
@@ -17,6 +17,7 @@ export async function placeOrder(request: Request) {
     if (!result) return error("VALIDATION_ERROR", "Kiểm tra thông tin giao hàng, màu, size và số lượng (1–10 mỗi lựa chọn, tối đa 50 lựa chọn).", 422);
     return NextResponse.json({ ok: true, data: result }, { status: result.replayed ? 200 : 201, headers: noStore() });
   } catch (cause) {
+    if (cause instanceof PriceChangedError) return error("PRICE_CHANGED", cause.message, 409);
     if (cause instanceof OrderConflict) return error(cause.code, cause.message, 409);
     return error("ORDER_FAILED", "Chưa thể xác nhận đơn hàng. Vui lòng thử lại.", 500);
   }

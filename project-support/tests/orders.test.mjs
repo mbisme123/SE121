@@ -10,10 +10,17 @@ const { placeOrder } = await import("../../lib/order-api.ts");
 const { getPool } = await import("../../lib/database.ts");
 const { createUser, createManagedUser, createSession } = await import("../../lib/auth-repository.ts");
 const { inventoryWriter } = await import("../../lib/inventory-repository.ts");
+const { saleEventRepository } = await import("../../lib/sale-event-repository.ts");
+const { parseOrderInput } = await import("../../lib/orders.ts");
+const { orderHistoryReader } = await import("../../lib/order-history-repository.ts");
+const { salesReportReader } = await import("../../lib/sales-report-repository.ts");
+const { createSalesReportService } = await import("../../lib/sales-reports.ts");
+const { renderSalesPdf } = await import("../../lib/sales-report-pdf.ts");
 const db = getPool();
 async function row(sql, ...values) { const [rows] = await db.execute(sql, values); return rows[0]; }
 const prefix = "taskfive-orders-";
 async function clean() {
+  await db.execute("DELETE FROM sale_events WHERE id LIKE ?", [prefix + "%"]);
   await db.execute("DELETE FROM order_lifecycle WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?)", [prefix + "%"]);
@@ -37,6 +44,15 @@ async function fixture(id, black = 8, white = 5, price = 249000) {
     colors: [{ id: `${prefix}${id}-black`, name: "Đen", hex: "#000000", quantity: black, warningQuantity: 2, sizes: black >= 4 ? [{size:"M",quantity:black-2,warningQuantity:2},{size:"L",quantity:2,warningQuantity:1}] : [{size:"M",quantity:black,warningQuantity:2}], image: new Uint8Array([1]) }, { id: `${prefix}${id}-white`, name: "Trắng", hex: "#ffffff", quantity: white, warningQuantity: 2, sizes:[{size:"M",quantity:white,warningQuantity:2}], image: new Uint8Array([2]) }],
   });
 }
+async function activeSale(id, discountPercent, overrides = {}) {
+  const now = Date.now();
+  const eventId = `${prefix}event-${id}`;
+  await saleEventRepository.create(eventId, {
+    title: `Ưu đãi ${id}`, description: null, startsAt: now - 60_000, endsAt: now + 60_000, enabled: true,
+    products: [{ productId: `${prefix}${id}`, discountPercent }], ...overrides,
+  }, new Uint8Array([1]), now, now);
+  return eventId;
+}
 const stock = async id => (await row("SELECT quantity FROM inventory_colors WHERE id=?", prefix + id)).quantity;
 const total = async id => (await row("SELECT quantity FROM inventory WHERE id=?", prefix + id)).quantity;
 const orders = async () => Number((await row("SELECT count(*) AS n FROM orders WHERE user_id IN (?, ?)", customer.id, other.id)).n);
@@ -51,6 +67,83 @@ test("checkout requires customer session and same-origin, validates untrusted in
   assert.equal((await placeOrder(request({ ...valid, address: "a".repeat(25000) }))).status, 422);
   assert.equal(await stock("validate-black"), 8);
   assert.equal(await orders(), 0);
+});
+
+test("expected unit price parser preserves optional values and rejects unsafe prices", () => {
+  const legacy = parseOrderInput(body([line("parser")]));
+  assert.equal(Object.hasOwn(legacy.items[0], "expectedUnitPrice"), false);
+  const expected = parseOrderInput(body([{ ...line("parser"), expectedUnitPrice: 150000 }]));
+  assert.equal(expected.items[0].expectedUnitPrice, 150000);
+  for (const expectedUnitPrice of [0, -1, 1.5, "150000", 1_000_000_001, Number.NaN])
+    assert.equal(parseOrderInput(body([{ ...line("parser"), expectedUnitPrice }])), null, String(expectedUnitPrice));
+});
+
+test("price changed rejects atomically while correct and legacy callers use server sale prices", async () => {
+  await fixture("price-change", 4, 0, 200000);
+  await activeSale("price-change", 25);
+  const before = await orders();
+  const stale = body([{ ...line("price-change"), expectedUnitPrice: 200000 }]);
+  let response = await placeOrder(request(stale));
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, "PRICE_CHANGED");
+  assert.equal(await stock("price-change-black"), 4);
+  assert.equal(await orders(), before);
+  assert.equal(Number((await row("SELECT COUNT(*) AS n FROM order_items WHERE product_id = ?", prefix + "price-change")).n), 0);
+
+  response = await placeOrder(request(body([{ ...line("price-change"), expectedUnitPrice: 150000 }])));
+  assert.equal(response.status, 201);
+  let receipt = (await response.json()).data.order;
+  assert.deepEqual([receipt.subtotal, receipt.shipping, receipt.total], [150000, 30000, 180000]);
+  assert.equal((await row("SELECT unit_price FROM order_items WHERE order_id = ?", receipt.id)).unit_price, "150000");
+
+  response = await placeOrder(request(body([line("price-change")], { address: "Địa chỉ caller cũ" })));
+  assert.equal(response.status, 201);
+  receipt = (await response.json()).data.order;
+  assert.equal(receipt.subtotal, 150000);
+});
+
+test("sale event checkout applies shipping threshold after discount", async () => {
+  await fixture("shipping-sale", 2, 0, 700000);
+  await activeSale("shipping-sale", 1);
+  const response = await placeOrder(request(body([{ ...line("shipping-sale"), expectedUnitPrice: 693000 }])));
+  assert.equal(response.status, 201);
+  const receipt = (await response.json()).data.order;
+  assert.deepEqual([receipt.subtotal, receipt.shipping, receipt.total], [693000, 30000, 723000]);
+});
+
+test("checkout replay wins before current event price and changed expected payload conflicts", async () => {
+  await fixture("event-replay", 3, 0, 200000);
+  const eventId = await activeSale("event-replay", 25);
+  const input = body([{ ...line("event-replay"), expectedUnitPrice: 150000 }]);
+  let response = await placeOrder(request(input));
+  assert.equal(response.status, 201);
+  const receipt = (await response.json()).data.order;
+  assert.equal(await stock("event-replay-black"), 2);
+  await db.execute("UPDATE sale_events SET enabled = 0 WHERE id = ?", [eventId]);
+  response = await placeOrder(request(input));
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).data.order, receipt);
+  assert.equal(await stock("event-replay-black"), 2);
+  response = await placeOrder(request({ ...input, items: [{ ...input.items[0], expectedUnitPrice: 200000 }] }));
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(await stock("event-replay-black"), 2);
+});
+
+test("sale event checkout snapshot survives event deletion in history reports and PDF", async () => {
+  await fixture("event-snapshot", 3, 0, 200000);
+  const eventId = await activeSale("event-snapshot", 25);
+  const response = await placeOrder(request(body([{ ...line("event-snapshot"), expectedUnitPrice: 150000 }])));
+  assert.equal(response.status, 201);
+  const receipt = (await response.json()).data.order;
+  await db.execute("DELETE FROM sale_events WHERE id = ?", [eventId]);
+  const history = await orderHistoryReader.detail({ role: "CUSTOMER", customerId: customer.id }, receipt.id);
+  assert.equal(history.items[0].unitPrice, 150000);
+  const report = await createSalesReportService(salesReportReader).report({ from: "0001-01-01", to: "9999-12-31", groupBy: "year", page: 1, fromMs: -62_135_596_800_000, toMs: 253_402_300_800_000 }, true);
+  const sold = report.products.items.find(item => item.productId === `${prefix}event-snapshot`);
+  assert.deepEqual([sold.revenue, sold.estimatedCost, sold.estimatedProfit], [150000, 90000, 60000]);
+  const pdf = await renderSalesPdf(report);
+  assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
 });
 
 test("cash order uses server prices, decrements exact colors across sizes and saves unpaid receipt", async () => {
@@ -130,7 +223,8 @@ test("competing requests cannot oversell; retries after sold-out still return or
 
 test("storage failure rolls back stock and receipt; same request can succeed after repair", async () => {
   await fixture("failure");
-  const data = body([line("failure")]);
+  await activeSale("failure", 25);
+  const data = body([{ ...line("failure"), expectedUnitPrice: 186750 }]);
   const before = await orders();
   await db.query("ALTER TABLE order_items ADD CONSTRAINT taskfive_order_failure CHECK (product_id <> 'taskfive-orders-failure')");
   try {
@@ -142,7 +236,9 @@ test("storage failure rolls back stock and receipt; same request can succeed aft
     assert.equal(await orders(), before);
     assert.equal(Number((await row("SELECT count(*) AS n FROM order_items WHERE product_id = ?", prefix + "failure")).n), 0);
   } finally { await db.query("ALTER TABLE order_items DROP CHECK taskfive_order_failure"); }
-  assert.equal((await placeOrder(request(data))).status, 201);
+  const repaired = await placeOrder(request(data));
+  assert.equal(repaired.status, 201);
+  assert.equal((await repaired.json()).data.order.subtotal, 186750);
   assert.equal(await stock("failure-black"), 7);
 });
 

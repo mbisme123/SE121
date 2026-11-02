@@ -31,6 +31,12 @@ test('pending reload restores exact payload despite sold-out catalog, stays isol
  assert.deepEqual(loadPending(disk,'A').input.items,[item]);
  clearPending(disk,'A'); assert.deepEqual(loadPending(disk,'A'),{status:'none'});
 });
+test('pending checkout preserves expected unit prices while legacy payloads remain unchanged', () => {
+ const disk=storage(); const priced={...input,items:[{...item,expectedUnitPrice:75000}]};
+ savePending(disk,'A',priced); assert.deepEqual(loadPending(disk,'A'),{status:'pending',input:priced});
+ savePending(disk,'A',input); const legacy=loadPending(disk,'A').input;
+ assert.equal(Object.hasOwn(legacy.items[0],'expectedUnitPrice'),false);
+});
 test('corrupt, malformed or foreign pending data blocks new checkout instead of silently permitting a new key', () => {
  for(const raw of ['{bad', JSON.stringify({userId:'B',input}),JSON.stringify({userId:'A',input:{...input,items:[{...item,quantity:999}]}})]) {
   const disk=storage(); disk.setItem(pendingKey('A'),raw); assert.equal(loadPending(disk,'A').status,'blocked');
