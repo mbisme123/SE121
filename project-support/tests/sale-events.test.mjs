@@ -20,6 +20,8 @@ const { createSaleEventService } = await import("../../lib/sale-event-service.ts
 const { saleEventRepository } = await import("../../lib/sale-event-repository.ts");
 const { getPool, runMigrations } = await import("../../lib/database.ts");
 const { imageEncoder } = await import("../../lib/image-encoder.ts");
+const { listSaleEvents, createSaleEvent, replaceSaleEvent, deleteSaleEvent, adminSaleEventBanner } = await import("../../lib/sale-event-api.ts");
+const { createManagedUser, createUser, createSession } = await import("../../lib/auth-server.ts");
 
 const db = getPool();
 const prefix = `sale_${randomBytes(5).toString("hex")}`;
@@ -29,6 +31,10 @@ const ids = {
   cascade: `${prefix}_cascade`,
   rollback: `${prefix}_rollback`,
 };
+const origin = "http://local.test";
+let adminCookie;
+let customerCookie;
+let bannerFile;
 const baseInput = (productId, overrides = {}) => ({
   title: "Ưu đãi cuối tuần",
   description: "Giảm riêng cho sản phẩm chọn lọc",
@@ -45,13 +51,31 @@ const insertProduct = id => db.execute(`INSERT INTO inventory
 before(async () => {
   await runMigrations();
   await Promise.all(Object.values(ids).map(insertProduct));
+  const admin = await createManagedUser({ fullName: "Admin Event", email: `${prefix}.admin@gmail.com`, passwordHash: "fixture", role: "ADMIN", birthDate: "1990-01-01", phone: "0901234567", address: "12 Nguyễn Huệ" });
+  const customer = await createUser({ fullName: "Khách Event", email: `${prefix}.customer@gmail.com`, passwordHash: "fixture" });
+  adminCookie = `forme_session=${await createSession(admin.id)}`;
+  customerCookie = `forme_session=${await createSession(customer.id)}`;
+  const png = await sharp({ create: { width: 40, height: 20, channels: 3, background: "#ff0000" } }).png().toBuffer();
+  bannerFile = new File([png], "banner.png", { type: "image/png" });
 });
 
 after(async () => {
   await db.execute("DELETE FROM sale_events WHERE id LIKE ?", [`${prefix}%`]);
+  await db.execute("DELETE FROM sale_events WHERE title LIKE ?", [`${prefix}%`]);
   await db.execute("DELETE FROM inventory WHERE id LIKE ?", [`${prefix}%`]);
+  await db.execute("DELETE FROM users WHERE email IN (?, ?)", [`${prefix}.admin@gmail.com`, `${prefix}.customer@gmail.com`]);
   await db.end();
 });
+
+const eventContext = id => ({ params: Promise.resolve({ id }) });
+function eventRequest(method, path = "", input, banner = bannerFile, cookie = adminCookie, requestOrigin = origin) {
+  const headers = { Origin: requestOrigin, Cookie: cookie };
+  if (method === "GET" || method === "DELETE") return new Request(`${origin}/api/admin/events${path}`, { method, headers });
+  const form = new FormData();
+  if (input !== undefined) form.set("data", typeof input === "string" ? input : JSON.stringify(input));
+  if (banner !== undefined && banner !== null) form.set("banner", banner);
+  return new Request(`${origin}/api/admin/events${path}`, { method, headers, body: form });
+}
 
 test("sale event domain normalizes create input and requires complete replace input", () => {
   const created = parseSaleEventInput({
@@ -201,4 +225,108 @@ test("sale event concurrency serializes competing enabled schedules for one prod
   assert.deepEqual(failure.productIds, [ids.adjacent]);
   const [rows] = await db.execute("SELECT id FROM sale_events WHERE id IN (?, ?)", [`${prefix}_race_a`, `${prefix}_race_b`]);
   assert.equal(rows.length, 1);
+});
+
+test("sale event admin API authorizes before parsing and enforces same-origin writes", async () => {
+  const input = baseInput(ids.rollback, { title: `${prefix} auth` });
+  for (const [cookie, status] of [["", 401], [customerCookie, 403]]) {
+    assert.equal((await listSaleEvents(eventRequest("GET", "", undefined, undefined, cookie))).status, status);
+    assert.equal((await createSaleEvent(eventRequest("POST", "", "not-json", bannerFile, cookie))).status, status);
+    assert.equal((await replaceSaleEvent(eventRequest("PATCH", "/missing", "not-json", bannerFile, cookie), eventContext("missing"))).status, status);
+    assert.equal((await deleteSaleEvent(eventRequest("DELETE", "/missing", undefined, undefined, cookie), eventContext("missing"))).status, status);
+    assert.equal((await adminSaleEventBanner(eventRequest("GET", "/missing/banner", undefined, undefined, cookie), eventContext("missing"))).status, status);
+  }
+  for (const [handler, method] of [[createSaleEvent, "POST"], [replaceSaleEvent, "PATCH"], [deleteSaleEvent, "DELETE"]]) {
+    assert.equal((await handler(eventRequest(method, "/missing", input, bannerFile, adminCookie, "https://evil.test"), eventContext("missing"))).status, 403);
+  }
+});
+
+test("sale event admin API validates list query and bounded multipart input", async () => {
+  for (const query of ["?page=0", "?page=1.5", "?page=1000001", "?page=1&page=2", "?q=x"])
+    assert.equal((await listSaleEvents(eventRequest("GET", query))).status, 422, query);
+  const input = baseInput(ids.rollback, { title: `${prefix} limits` });
+  assert.equal((await createSaleEvent(eventRequest("POST", "", input, null))).status, 422);
+  assert.equal((await createSaleEvent(eventRequest("POST", "", input, new File(["not an image"], "fake.png", { type: "image/png" })))).status, 422);
+  assert.equal((await createSaleEvent(eventRequest("POST", "", input, new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" })))).status, 422);
+  const frames = await Promise.all(["#00ff00", "#0000ff"].map(background => sharp({ create: { width: 8, height: 8, channels: 3, background } }).png().toBuffer()));
+  const animated = await sharp(frames, { join: { animated: true } }).webp({ loop: 0, delay: [100, 100] }).toBuffer();
+  assert.equal((await createSaleEvent(eventRequest("POST", "", input, new File([animated], "animated.webp", { type: "image/webp" })))).status, 422);
+  const oversizedMetadata = JSON.stringify({ ...input, ignored: "á".repeat(16_100) });
+  assert.equal((await createSaleEvent(eventRequest("POST", "", oversizedMetadata))).status, 422);
+  const declaredTooLarge = new Request(`${origin}/api/admin/events`, { method: "POST", headers: {
+    Origin: origin, Cookie: adminCookie, "Content-Type": "multipart/form-data; boundary=x", "Content-Length": String(6 * 1024 * 1024 + 1),
+  }, body: "--x--\r\n" });
+  assert.equal((await createSaleEvent(declaredTooLarge)).status, 422);
+});
+
+test("sale event admin API creates, lists, replaces, previews and deletes events", async () => {
+  const input = baseInput(ids.rollback, { title: `${prefix} CRUD`, enabled: false });
+  let response = await createSaleEvent(eventRequest("POST", "", input));
+  assert.equal(response.status, 201);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  let event = (await response.json()).data.event;
+  assert.equal(event.products[0].productName, `Sản phẩm ${ids.rollback}`);
+  assert.equal(event.products[0].basePrice, 200000);
+
+  response = await adminSaleEventBanner(eventRequest("GET", `/${event.id}/banner`), eventContext(event.id));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/webp");
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  const originalBanner = Buffer.from(await response.arrayBuffer());
+
+  response = await replaceSaleEvent(eventRequest("PATCH", `/${event.id}`, { ...input, title: `${prefix} Updated` }, null), eventContext(event.id));
+  assert.equal(response.status, 200);
+  event = (await response.json()).data.event;
+  assert.equal(event.title, `${prefix} Updated`);
+  response = await adminSaleEventBanner(eventRequest("GET", `/${event.id}/banner`), eventContext(event.id));
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), originalBanner);
+
+  response = await listSaleEvents(eventRequest("GET", "?page=1"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.ok((await response.json()).data.events.some(item => item.id === event.id));
+  assert.equal((await deleteSaleEvent(eventRequest("DELETE", `/${event.id}`), eventContext(event.id))).status, 200);
+  assert.equal((await deleteSaleEvent(eventRequest("DELETE", `/${event.id}`), eventContext(event.id))).status, 404);
+  assert.equal((await replaceSaleEvent(eventRequest("PATCH", `/${event.id}`, input, null), eventContext(event.id))).status, 404);
+  assert.equal((await adminSaleEventBanner(eventRequest("GET", `/${event.id}/banner`), eventContext(event.id))).status, 404);
+});
+
+test("sale event admin API returns stable overlap details and generic storage failures", async () => {
+  const first = baseInput(ids.rollback, { title: `${prefix} overlap first`, startsAt: 2_000_000_000_000, endsAt: 2_000_000_100_000 });
+  const second = baseInput(ids.rollback, { title: `${prefix} overlap second`, startsAt: 2_000_000_050_000, endsAt: 2_000_000_200_000 });
+  assert.equal((await createSaleEvent(eventRequest("POST", "", first))).status, 201);
+  let response = await createSaleEvent(eventRequest("POST", "", second));
+  assert.equal(response.status, 409);
+  assert.deepEqual((await response.json()).error, {
+    code: "EVENT_OVERLAP", message: "Sản phẩm đã thuộc Event bật có lịch giao nhau.", details: { productIds: [ids.rollback] },
+  });
+
+  const constraint = `${prefix}_api_failure`;
+  await db.query(`ALTER TABLE sale_events ADD CONSTRAINT ${constraint} CHECK (title <> '${prefix} API failure')`);
+  try {
+    response = await createSaleEvent(eventRequest("POST", "", baseInput(ids.adjacent, { title: `${prefix} API failure`, enabled: false })));
+    assert.equal(response.status, 500);
+    const serialized = JSON.stringify(await response.json());
+    assert.equal(serialized.includes("CHECK"), false);
+    assert.equal(serialized.includes(constraint), false);
+  } finally {
+    await db.query(`ALTER TABLE sale_events DROP CHECK ${constraint}`);
+  }
+});
+
+test("sale event admin API pages twenty newest events with stable ordering", async () => {
+  const now = 2_100_000_000_000;
+  for (let index = 0; index < 21; index++) {
+    const id = `${prefix}_page_${String(index).padStart(2, "0")}`;
+    await saleEventRepository.create(id, baseInput(ids.adjacent, { title: `${prefix} page ${index}`, enabled: false }), new Uint8Array([index]), now + index, now);
+  }
+  const response = await listSaleEvents(eventRequest("GET", "?page=1"));
+  const data = (await response.json()).data;
+  assert.equal(data.events.length, 20);
+  assert.deepEqual(data.events.map(event => event.id), Array.from({ length: 20 }, (_, index) => `${prefix}_page_${String(20 - index).padStart(2, "0")}`));
+  assert.ok(data.total >= 21);
+  assert.equal(data.page, 1);
+  assert.ok(data.totalPages >= 2);
+  assert.ok(Number.isSafeInteger(data.serverTime));
 });

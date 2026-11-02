@@ -9,24 +9,26 @@ export function createSaleEventService({ repository, encodeBanner, generateId, c
   generateId: () => string;
   clock: () => number;
 }) {
+  async function encode(file: File) {
+    try {
+      const banner = await encodeBanner(file, { maxWidth: 1600, maxHeight: 1600 });
+      if (banner) return banner;
+    } catch {}
+    throw new InvalidSaleEventBannerError();
+  }
   return {
     list(page: number) {
       const now = clock();
       return repository.list(page, now);
     },
     async create(input: SaleEventInput, bannerFile: File) {
-      const banner = await encodeBanner(bannerFile, { maxWidth: 1600, maxHeight: 1600 });
-      if (!banner) throw new InvalidSaleEventBannerError();
+      const banner = await encode(bannerFile);
       const now = clock();
       return repository.create(generateId(), input, banner, now, now);
     },
     async replace(id: string, input: SaleEventInput, bannerFile?: File) {
       let banner: Uint8Array | undefined;
-      if (bannerFile) {
-        const encoded = await encodeBanner(bannerFile, { maxWidth: 1600, maxHeight: 1600 });
-        if (!encoded) throw new InvalidSaleEventBannerError();
-        banner = encoded;
-      }
+      if (bannerFile) banner = await encode(bannerFile);
       const event = await repository.replace(id, input, banner, clock());
       if (!event) throw new SaleEventNotFoundError();
       return event;
