@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
-import { money, type CartItem } from "../lib/catalog";
+import { money, type CartItem, type Product } from "../lib/catalog";
 import { parseOrderInput, type OrderInput, type OrderReceipt } from "../lib/orders";
-import { clearPending, loadPending, savePending, type PendingState } from "../lib/cart-recovery";
+import { clearPending, loadPending, recoverPriceChange, savePending, type PendingState } from "../lib/cart-recovery";
 
 type Props = {
   cart: CartItem[]; total: number; disabled: boolean; userId: string | null | undefined;
+  products: Product[];
   onBusyChange(busy: boolean): void;
   onSuccess(order: OrderReceipt): void;
   onStockConflict(): void;
+  onPriceChanged(): void;
 };
 const recoveryMessage = "Đơn trước chưa có kết quả xác nhận. Thử lại để kiểm tra bằng đúng mã đã gửi, tránh đặt trùng.";
 
-export function CheckoutForm({ cart, total, disabled, userId, onBusyChange, onSuccess, onStockConflict }: Props) {
+export function CheckoutForm({ cart, total, disabled, userId, products, onBusyChange, onSuccess, onStockConflict, onPriceChanged }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<PendingState>({ status: "none" });
   const [ready, setReady] = useState(false);
@@ -79,7 +81,7 @@ export function CheckoutForm({ cart, total, disabled, userId, onBusyChange, onSu
       const input = saved.status === "pending" ? saved.input : attempt.current ?? parseOrderInput({
         idempotencyKey: crypto.randomUUID(), paymentMethod: "CASH",
         fullName: String(form.get("name") || ""), phone: String(form.get("phone") || ""), address: String(form.get("address") || ""),
-        items: cart.map(item => ({ ...item, productId: String(item.productId) })),
+        items: cart.map(item => ({ ...item, productId: String(item.productId), expectedUnitPrice: products.find(product => product.id === item.productId)!.price })),
       });
       if (!input) { setMessage("Vui lòng kiểm tra thông tin giao hàng."); return; }
       // A durable write is required before fetch: otherwise a lost response cannot be retried after reload.
@@ -101,6 +103,13 @@ export function CheckoutForm({ cart, total, disabled, userId, onBusyChange, onSu
       if (body.error?.code === "IDEMPOTENCY_CONFLICT") {
         setPending({ status: "blocked" });
         setMessage("Mã đơn đã có dữ liệu khác. Cần xác minh đơn trong lịch sử mua hàng hoặc với cửa hàng trước khi đặt tiếp.");
+        return;
+      }
+      if (body.error?.code === "PRICE_CHANGED") {
+        attempt.current = null;
+        setPending(recoverPriceChange(window.sessionStorage, userId));
+        setMessage("Giá sản phẩm đã thay đổi. Giá mới đang được cập nhật; vui lòng kiểm tra và xác nhận lại.");
+        onPriceChanged();
         return;
       }
       if (response.ok && !body.data?.order?.id) throw new Error(recoveryMessage);

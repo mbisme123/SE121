@@ -1415,10 +1415,24 @@ footer {
 .event-selected-products input { display: block; width: 100%; min-height: 40px; margin-top: 5px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .event-sale-preview { font-size: 12px; }
 .event-products-empty { padding: 20px; background: var(--cream); color: var(--muted); text-align: center; }
+.sale-events { width: min(1440px, 100%); margin: 0 auto 32px; padding: 20px 3%; }
+.sale-event-banner { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(280px, .55fr); min-height: 320px; overflow: hidden; border-radius: 8px; background: var(--ink); color: white; }
+.sale-event-banner + .sale-event-banner { margin-top: 20px; }
+.sale-event-banner > img { width: 100%; height: 100%; max-height: 440px; object-fit: contain; background: #171814; }
+.sale-event-banner > div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 36px; }
+.sale-event-banner h2 { margin: 8px 0 12px; font-size: clamp(30px, 4vw, 54px); line-height: 1.05; }
+.sale-event-banner p { line-height: 1.6; }
+.sale-event-banner time { margin: 12px 0 24px; font-size: 24px; font-variant-numeric: tabular-nums; }
+.sale-event-banner .primary-button { background: var(--lime); color: var(--ink); }
+.sale-events > .underlined-link { display: inline-flex; margin-top: 18px; }
+.pricing-stale { width: min(1240px, 94%); margin: 18px auto; padding: 14px 18px; border: 1px solid #dcb7b1; background: #fff8f7; }
+.pricing-stale p { display: inline; margin-right: 12px; }
 @media (max-width: 800px) {
   .event-grid { grid-template-columns: 1fr; }
   .event-selected-products li { grid-template-columns: 1fr auto; }
   .event-selected-products label, .event-sale-preview { grid-column: 1 / -1; }
+  .sale-event-banner { grid-template-columns: 1fr; }
+  .sale-event-banner > img { min-height: 220px; }
 }
 @media (max-width: 600px) {
   .event-page .admin-page-heading { align-items: flex-start; flex-direction: column; }

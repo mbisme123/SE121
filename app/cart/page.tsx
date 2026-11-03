@@ -11,7 +11,7 @@ import type { OrderReceipt } from "../../lib/orders";
 import { changeQuantity, money, productImage, productStock, sameItem } from "../../lib/catalog";
 
 export default function CartPage() {
-  const { cart, setCart, products, loading, error, retry, userId } = useCart();
+  const { cart, setCart, products, pricingFresh, loading, error, retry, invalidatePricing, userId } = useCart();
   const [checkoutVisible, setCheckoutVisible] = useState(false);
   const [checkoutDone, setCheckoutDone] = useState<OrderReceipt | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -79,7 +79,7 @@ export default function CartPage() {
                         <p>
                           {item.color} / Size {item.size}
                         </p>
-                        <strong>{money(product.price)}</strong>
+                        <strong>{money(product.price)} {product.original && <del>{money(product.original)}</del>}</strong>
                         <div className="quantity-control">
                           <button
                             disabled={checkoutBusy}
@@ -140,7 +140,7 @@ export default function CartPage() {
               </div>
               <button
                 className="primary-button full-width"
-                disabled={checkoutBusy || loading || !!error}
+                disabled={checkoutBusy || loading || !!error || !pricingFresh}
                 onClick={() => {
                   setCheckoutDone(null);
                   setCheckoutVisible(true);
@@ -185,7 +185,7 @@ export default function CartPage() {
                 </Link>
               </div>
             ) : (
-              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} total={subtotal + shipping} disabled={loading || !!error} onBusyChange={setCheckoutBusy} onStockConflict={retry} onSuccess={(order) => {
+              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} products={products} total={subtotal + shipping} disabled={loading || !!error || !pricingFresh} onBusyChange={setCheckoutBusy} onStockConflict={retry} onPriceChanged={invalidatePricing} onSuccess={(order) => {
                 setCheckoutDone(order);
                 setCart([]);
                 retry();

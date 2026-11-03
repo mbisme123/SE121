@@ -1,19 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Icon } from "../components/Icon";
 import { SiteHeader } from "../components/SiteHeader";
 import { useCart } from "../components/use-cart";
-import { normalizeInventorySearch } from "../lib/inventory";
 import {
   categories,
+  chooseGenderFilters,
+  chooseSaleFilters,
   changeQuantity,
+  filterCatalogProducts,
   money,
+  parseCatalogFilters,
   productImage,
   productStock,
   productSizes,
   swatches,
+  serializeCatalogFilters,
+  type CatalogFilters,
   type Product,
 } from "../lib/catalog";
 
@@ -56,17 +62,18 @@ function Modal({
   );
 }
 
-export default function Storefront() {
-  const [category, setCategory] = useState("Tất cả");
-  const [gender, setGender] = useState("Tất cả");
-  const [query, setQuery] = useState("");
+function StorefrontContent() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const filters = parseCatalogFilters(searchParams);
+  const { category, gender, query, sort } = filters;
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sort, setSort] = useState("featured");
   const [selected, setSelected] = useState<Product | null>(null);
   const [size, setSize] = useState("M");
   const [color, setColor] = useState("");
-  const { cart, setCart, products, loading, error, retry } = useCart();
+  const { cart, setCart, products, events, serverTime, pricingFresh, loading, error, retry } = useCart();
   const [notice, setNotice] = useState("");
+  const [eventNow, setEventNow] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const revealed = useRef(new WeakSet<Element>());
 
@@ -92,11 +99,6 @@ export default function Storefront() {
   }, [products]);
 
   useEffect(() => {
-    const requestedGender = new URLSearchParams(window.location.search).get("gender");
-    if (requestedGender === "Nam" || requestedGender === "Nữ") setGender(requestedGender);
-  }, []);
-
-  useEffect(() => {
     setSelected((current) => current ? products.find((product) => product.id === current.id) || null : null);
   }, [products]);
   useEffect(() => {
@@ -113,21 +115,16 @@ export default function Storefront() {
       return () => clearTimeout(timer);
     }
   }, [notice]);
+  useEffect(() => {
+    if (!serverTime) return;
+    const offset = serverTime - Date.now();
+    const update = () => setEventNow(Date.now() + offset);
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [serverTime]);
 
-  const visible = products
-    .filter(
-      (p) =>
-        (category === "Tất cả" || p.category === category) &&
-        (gender === "Tất cả" || p.gender === "Unisex" || p.gender === gender) &&
-        normalizeInventorySearch(p.name).includes(normalizeInventorySearch(query)),
-    )
-    .sort((a, b) =>
-      sort === "low"
-        ? a.price - b.price
-        : sort === "high"
-          ? b.price - a.price
-          : 0,
-    );
+  const visible = filterCatalogProducts(products, filters);
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
   const stockInCart = selected ? cart.filter((item) => item.productId === selected.id && item.color === color && item.size === size).reduce((sum, item) => sum + item.quantity, 0) : 0;
   const selectedStock = selected ? productStock(selected, color, size) : 0;
@@ -152,14 +149,15 @@ export default function Storefront() {
     setColor(nextColor);
     setSize(available.includes("M") && productStock(product, nextColor, "M") > 0 ? "M" : available.find(entry => productStock(product, nextColor, entry) > 0) || available[0] || "");
   }
+  function navigate(next: CatalogFilters, mode: "push" | "replace" = "push") {
+    const queryString = serializeCatalogFilters(next);
+    window.history[`${mode}State`](null, "", `${pathname}${queryString ? `?${queryString}` : ""}#collection`);
+  }
   function navigateCollection(nextGender: string) {
-    setGender(nextGender);
-    setCategory("Tất cả");
-    setQuery("");
+    navigate(chooseGenderFilters(filters, nextGender === "Nam" || nextGender === "Nữ" ? nextGender : "Tất cả"));
   }
   function resetFilters() {
-    navigateCollection("Tất cả");
-    window.history.replaceState(null, "", "/#collection");
+    navigate({ ...filters, sale: false, eventId: null, gender: "Tất cả", category: "Tất cả", query: "", sort: "featured" }, "replace");
   }
 
   const heroLooks: { name: string; image: string; product?: Product }[] = products.length
@@ -181,6 +179,8 @@ export default function Storefront() {
         onGenderChange={navigateCollection}
         onSearch={() => setSearchOpen(!searchOpen)}
         searchExpanded={searchOpen}
+        saleActive={filters.sale || Boolean(filters.eventId)}
+        saleHref={`/?${serializeCatalogFilters(chooseSaleFilters(filters))}#collection`}
       />
       {searchOpen && (
         <form
@@ -199,7 +199,7 @@ export default function Storefront() {
             aria-label="Tìm sản phẩm"
             placeholder="Bạn đang tìm món đồ nào?"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => navigate({ ...filters, query: e.target.value }, "replace")}
           />
           <button className="text-button" type="submit">
             Tìm kiếm <span aria-hidden="true">↗</span>
@@ -208,6 +208,23 @@ export default function Storefront() {
       )}
 
       <main className="storefront">
+        {events.length > 0 && <section className="sale-events" aria-label="Event giảm giá">
+          {events.map(event => {
+            const remaining = Math.max(0, event.endsAt - eventNow);
+            const hours = Math.floor(remaining / 3_600_000);
+            const minutes = Math.floor(remaining % 3_600_000 / 60_000);
+            const seconds = Math.floor(remaining % 60_000 / 1000);
+            return <article className="sale-event-banner" key={event.id}>
+              <img src={event.bannerUrl} alt={`Banner ${event.title}`} />
+              <div><p>Event giảm giá</p><h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
+                <time dateTime={new Date(event.endsAt).toISOString()} aria-label={`Còn ${hours} giờ ${minutes} phút ${seconds} giây`}>{hours}:{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</time>
+                <Link className="primary-button" href={`/?sale=1&eventId=${encodeURIComponent(event.id)}#collection`}>Xem ưu đãi <Icon name="arrow" /></Link>
+              </div>
+            </article>;
+          })}
+          <Link className="underlined-link" href="/?sale=1#collection">Xem mọi ưu đãi</Link>
+        </section>}
+        {!pricingFresh && <div className="pricing-stale" role="alert"><p>Giá khuyến mãi cần được cập nhật trước khi đặt hàng.</p><button className="text-button" onClick={retry}>Cập nhật giá</button></div>}
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero-copy">
             <h1 id="hero-title" data-reveal="0">
@@ -220,7 +237,7 @@ export default function Storefront() {
             </p>
             <a
               className="primary-button"
-              href="#collection"
+              href="/#collection"
               onClick={resetFilters}
               data-reveal="120"
             >
@@ -270,7 +287,7 @@ export default function Storefront() {
                     category === item ? "category selected" : "category"
                   }
                   aria-pressed={category === item}
-                  onClick={() => setCategory(item)}
+                  onClick={() => navigate({ ...filters, category: item })}
                 >
                   {item}
                 </button>
@@ -278,7 +295,7 @@ export default function Storefront() {
             </div>
             <label className="sort-label">
               <span className="sr-only">Sắp xếp sản phẩm</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <select value={sort} onChange={(e) => navigate({ ...filters, sort: e.target.value as CatalogFilters["sort"] })}>
                 <option value="featured">Đề xuất cho bạn</option>
                 <option value="low">Giá: thấp đến cao</option>
                 <option value="high">Giá: cao đến thấp</option>
@@ -289,7 +306,7 @@ export default function Storefront() {
             <span aria-live="polite">
               {visible.length} sản phẩm{query && ` cho “${query}”`}
             </span>
-            {(gender !== "Tất cả" || query) && (
+            {(filters.sale || filters.eventId || gender !== "Tất cả" || category !== "Tất cả" || query) && (
               <button className="text-button" onClick={resetFilters}>
                 Xóa bộ lọc <Icon name="close" size={14} />
               </button>
@@ -358,11 +375,9 @@ export default function Storefront() {
           {!loading && !error && visible.length === 0 && (
             <div className="empty-state">
               <Icon name="search" size={36} />
-              <h3>Chưa tìm thấy món đồ phù hợp</h3>
-              <p>Thử tên khác hoặc bỏ bớt bộ lọc nhé.</p>
-              <button className="primary-button" onClick={resetFilters}>
-                Khám phá tất cả <Icon name="arrow" />
-              </button>
+              <h3>{filters.sale || filters.eventId ? "Hiện chưa có sản phẩm giảm giá" : "Chưa tìm thấy món đồ phù hợp"}</h3>
+              <p>{filters.sale || filters.eventId ? "Ưu đãi này đã kết thúc hoặc chưa có sản phẩm phù hợp." : "Thử tên khác hoặc bỏ bớt bộ lọc nhé."}</p>
+              {filters.eventId ? <Link className="primary-button" href="/?sale=1#collection">Xem mọi ưu đãi <Icon name="arrow" /></Link> : <button className="primary-button" onClick={resetFilters}>Khám phá tất cả <Icon name="arrow" /></button>}
             </div>
           )}
         </section>
@@ -388,7 +403,7 @@ export default function Storefront() {
             </p>
             <a
               className="underlined-link"
-              href="#collection"
+              href="/#collection"
               onClick={resetFilters}
             >
               Tìm món đồ của bạn <Icon name="arrow" />
@@ -418,7 +433,7 @@ export default function Storefront() {
           </a>
           <p>Everyday, your way.</p>
           <a
-            href="#collection"
+            href="/#collection"
             className="underlined-link"
             onClick={resetFilters}
           >
@@ -547,4 +562,8 @@ export default function Storefront() {
       </div>
     </>
   );
+}
+
+export default function Storefront() {
+  return <Suspense fallback={<p role="status">Đang tải cửa hàng…</p>}><StorefrontContent /></Suspense>;
 }

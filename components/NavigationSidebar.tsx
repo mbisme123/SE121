@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
@@ -9,6 +9,7 @@ export function NavigationSidebar({ admin = false }: { admin?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState("");
@@ -22,6 +23,7 @@ export function NavigationSidebar({ admin = false }: { admin?: boolean }) {
     { label: "Cửa hàng", href: "/" },
   ] : [
     { label: "Cửa hàng", href: "/" },
+    { label: "Giảm giá", href: `/?sale=1${searchParams.get("sort") ? `&sort=${encodeURIComponent(searchParams.get("sort")!)}` : ""}#collection` },
     { label: "Lịch sử mua hàng", href: "/account/orders" },
     { label: "Giỏ hàng", href: "/cart" },
   ];
@@ -70,11 +72,12 @@ export function NavigationSidebar({ admin = false }: { admin?: boolean }) {
           <button type="button" aria-label="Đóng menu" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </div>
         <nav aria-label={admin ? "Điều hướng quản trị" : "Điều hướng khách hàng"}>
-          {links.map((link) => (
-            <Link key={link.label} href={link.href} className={pathname === link.href ? "active" : ""} aria-current={pathname === link.href ? "page" : undefined} onClick={() => dialog.current?.close()}>
+          {links.map((link) => {
+            const current = link.label === "Giảm giá" ? pathname === "/" && (searchParams.get("sale") === "1" || Boolean(searchParams.get("eventId"))) : pathname === link.href && !(link.label === "Cửa hàng" && (searchParams.get("sale") || searchParams.get("eventId")));
+            return <Link key={link.label} href={link.href} className={current ? "active" : ""} aria-current={current ? "page" : undefined} onClick={() => dialog.current?.close()}>
               {link.label}<Icon name="arrow" size={18} />
-            </Link>
-          ))}
+            </Link>;
+          })}
           <button type="button" disabled={loggingOut} onClick={logout}>{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}<Icon name="arrow" size={18} /></button>
         </nav>
         {error && <p className="sidebar-error" role="alert">{error}</p>}

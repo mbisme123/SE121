@@ -54,3 +54,7 @@ export function savePending(storage: Pick<Storage, "setItem">, userId: string, i
 export function clearPending(storage: Pick<Storage, "removeItem">, userId: string) {
   storage.removeItem(pendingKey(userId));
 }
+export function recoverPriceChange(storage: Pick<Storage, "removeItem">, userId: string): PendingState {
+  clearPending(storage, userId);
+  return { status: "none" };
+}

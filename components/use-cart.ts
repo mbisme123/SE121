@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { readCart, type CartItem, type Product } from "../lib/catalog";
+import { catalogTimerDelay, readCart, withoutStaleSalePrices, type CartItem, type CatalogEvent, type Product } from "../lib/catalog";
 import { createCartStore } from "../lib/cart-recovery";
 
 let store: ReturnType<typeof createCartStore> | undefined;
@@ -17,11 +17,17 @@ export function useCart() {
   const [storedCart, updateCart] = useState<CartItem[]>([]);
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [products, setProducts] = useState<Product[]>([]);
+  const [events, setEvents] = useState<CatalogEvent[]>([]);
+  const [serverTime, setServerTime] = useState(0);
+  const [nextChangeAt, setNextChangeAt] = useState<number | null>(null);
+  const [pricingFresh, setPricingFresh] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const active = useRef<{ userId: string | null; cart: CartItem[]; products: Product[] } | null>(null);
+  const freshnessDeadline = useRef<number | null>(null);
   const retry = useCallback(() => setRefresh(value => value + 1), []);
+  const invalidatePricing = useCallback(() => { setPricingFresh(false); setRefresh(value => value + 1); }, []);
   const cart = useMemo(() => readCart(JSON.stringify(storedCart), products), [storedCart, products]);
   const setCart = useCallback((value: SetStateAction<CartItem[]>) => {
     const scope = active.current;
@@ -48,24 +54,55 @@ export function useCart() {
       const next = cartStore().load(nextId, nextProducts);
       active.current = { userId: nextId, cart: next, products: nextProducts };
       setProducts(nextProducts);
+      setEvents(catalog.data.events || []);
+      setServerTime(catalog.data.serverTime);
+      setNextChangeAt(catalog.data.nextChangeAt);
+      const delay = catalog.data.nextChangeAt === null ? null : Math.max(0, catalog.data.nextChangeAt - catalog.data.serverTime);
+      freshnessDeadline.current = delay === null ? null : Date.now() + delay;
+      setPricingFresh(true);
       updateCart(next);
       setUserId(nextId);
     }).catch(reason => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Không thể tải giỏ hàng.");
+      if (!controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : "Không thể tải giỏ hàng.");
+        if (freshnessDeadline.current !== null && Date.now() >= freshnessDeadline.current) setPricingFresh(false);
+      }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [refresh]);
 
   useEffect(() => {
-    window.addEventListener("focus", retry);
+    if (nextChangeAt === null || !serverTime) return;
+    let timer = 0;
+    let cancelled = false;
+    const deadline = Date.now() + Math.max(0, nextChangeAt - serverTime);
+    const schedule = () => {
+      const remaining = deadline - Date.now();
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        if (deadline > Date.now()) schedule();
+        else { setPricingFresh(false); retry(); }
+      }, catalogTimerDelay(deadline, Date.now()));
+    };
+    schedule();
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [nextChangeAt, serverTime, retry]);
+
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      if (freshnessDeadline.current !== null && Date.now() >= freshnessDeadline.current) setPricingFresh(false);
+      retry();
+    };
+    window.addEventListener("focus", refreshOnFocus);
     window.addEventListener("storage", retry);
     window.addEventListener("forme-auth-change", retry);
     return () => {
-      window.removeEventListener("focus", retry);
+      window.removeEventListener("focus", refreshOnFocus);
       window.removeEventListener("storage", retry);
       window.removeEventListener("forme-auth-change", retry);
     };
   }, [retry]);
 
-  return { cart, setCart, products, loading, error, retry, userId };
+  const visibleProducts = useMemo(() => pricingFresh ? products : withoutStaleSalePrices(products), [products, pricingFresh]);
+  return { cart, setCart, products: visibleProducts, events: pricingFresh ? events : [], serverTime, nextChangeAt, pricingFresh, loading, error, retry, invalidatePricing, userId };
 }

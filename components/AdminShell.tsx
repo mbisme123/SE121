@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { NavigationSidebar } from "./NavigationSidebar";
 
 export function AdminShell({
@@ -14,7 +14,7 @@ export function AdminShell({
   return (
     <div className="admin-shell">
       <header className="admin-topbar">
-        <NavigationSidebar admin />
+        <Suspense fallback={null}><NavigationSidebar admin /></Suspense>
         <Link className="admin-wordmark" href="/admin">
           forme<span>®</span> <small>ADMIN</small>
         </Link>

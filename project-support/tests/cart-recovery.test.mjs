@@ -1,6 +1,6 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCartStore, pendingKey, loadPending, savePending, clearPending } from '../../lib/cart-recovery.ts';
+import { createCartStore, pendingKey, loadPending, savePending, clearPending, recoverPriceChange } from '../../lib/cart-recovery.ts';
 const storage = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) }; };
 const product = {id:'sku', name:'Shirt', category:'Áo',gender:'Nam',price:100,image:'',colors:['Blue'],sizes:['S'],quantity:7};
 const item = {productId:'sku',color:'Blue',size:'S',quantity:2};
@@ -57,4 +57,9 @@ test('guest catalog reconciliation persists removals so restocking does not resu
  const disk=storage(); const store=createCartStore(disk); store.write(null,[item]);
  assert.deepEqual(store.load(null,[{...product,quantity:0}]),[]);
  assert.deepEqual(store.load(null,[product]),[]);
+});
+test('price change recovery clears the old request so confirmation uses a new key', () => {
+ const disk=storage(); savePending(disk,'A',input);
+ const next=recoverPriceChange(disk,'A');
+ assert.equal(next.status,'none'); assert.equal(loadPending(disk,'A').status,'none');
 });
