@@ -1,6 +1,6 @@
 # Thiết kế module Event giảm giá FORME
 
-Ngày: 02/11/2026  
+Ngày: 02/11/2026
 Nguồn yêu cầu: `project-support/docs/SRS.md` phiên bản 1.6, đặc biệt FR-EVT-01–15, BR-09–13, UC-15–18, AC-26–38 và AC-52. Tài liệu `SPEC-sale-events.md` được SRS nhắc đến nhưng không tồn tại trong repository; thiết kế này dùng phần Event đã được hợp nhất trong SRS làm nguồn chuẩn.
 
 ## Ý định

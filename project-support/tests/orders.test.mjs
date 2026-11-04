@@ -15,7 +15,7 @@ const { parseOrderInput } = await import("../../lib/orders.ts");
 const { orderHistoryReader } = await import("../../lib/order-history-repository.ts");
 const { salesReportReader } = await import("../../lib/sales-report-repository.ts");
 const { createSalesReportService } = await import("../../lib/sales-reports.ts");
-const { renderSalesPdf } = await import("../../lib/sales-report-pdf.ts");
+const { renderSalesPdf, salesPdfProductRows } = await import("../../lib/sales-report-pdf.ts");
 const db = getPool();
 async function row(sql, ...values) { const [rows] = await db.execute(sql, values); return rows[0]; }
 const prefix = "taskfive-orders-";
@@ -142,6 +142,7 @@ test("sale event checkout snapshot survives event deletion in history reports an
   const report = await createSalesReportService(salesReportReader).report({ from: "0001-01-01", to: "9999-12-31", groupBy: "year", page: 1, fromMs: -62_135_596_800_000, toMs: 253_402_300_800_000 }, true);
   const sold = report.products.items.find(item => item.productId === `${prefix}event-snapshot`);
   assert.deepEqual([sold.revenue, sold.estimatedCost, sold.estimatedProfit], [150000, 90000, 60000]);
+  assert.deepEqual(salesPdfProductRows(report).find(row => row[0].includes(`${prefix}event-snapshot`)).slice(1), ["1", "150.000 đ", "90.000 đ", "60.000 đ"]);
   const pdf = await renderSalesPdf(report);
   assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
 });

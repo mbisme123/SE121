@@ -94,9 +94,18 @@ function authenticated(user: unknown, token: string, request: Request, status = 
 }
 
 function cookieOptions(request: Request, maxAge: number) {
+  const requestUrl = new URL(request.url);
+  const localTestHost = ["localhost", "127.0.0.1", "[::1]"].includes(requestUrl.hostname);
+  let dedicatedTestDatabase = false;
+  try {
+    const databaseUrl = new URL(process.env.DATABASE_URL || "");
+    const testDatabaseUrl = new URL(process.env.TEST_DATABASE_URL || "");
+    dedicatedTestDatabase = databaseUrl.href === testDatabaseUrl.href && databaseUrl.pathname.endsWith("_test");
+  } catch { /* Missing or invalid database configuration must keep Secure enabled. */ }
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production" || new URL(request.url).protocol === "https:",
+    secure: !(requestUrl.protocol === "http:" && localTestHost && dedicatedTestDatabase)
+      && (process.env.NODE_ENV === "production" || requestUrl.protocol === "https:"),
     sameSite: "lax" as const,
     path: "/",
     maxAge,

@@ -1,6 +1,6 @@
 # Truy vết yêu cầu → testcase → kết quả FORME
 
-Cập nhật 28/10/2026 · Nguồn chuẩn: [SRS 1.5](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
+Cập nhật 04/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
 
 ## Quy ước
 
@@ -11,7 +11,9 @@ Cập nhật 28/10/2026 · Nguồn chuẩn: [SRS 1.5](SRS.md) · [Given/When/The
 
 ## Kết quả hiện hành sau thay đổi
 
-**RUN-20261030-MYSQL (cutover MySQL 8):** reset fixture `forme_test` đạt; 105/105 Node tests Pass tuần tự; TypeScript exit 0; production build exit 0; 22/22 Playwright Chromium Pass với một worker. MySQL 8.0.46, Node 24.15.0. Runtime/test/script hiện hành không còn import hoặc cú pháp SQLite; file `.db` cũ không được đọc, sửa hoặc nhập. [Bằng chứng](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Build phát cảnh báo Next.js 16.4.0 có lỗ hổng bảo mật đã biết; cảnh báo này chưa được xử lý trong cutover database.
+**RUN-20261102-SALE-EVENTS (module Event giảm giá):** migration 001→003, Node/MySQL, TypeScript, production build và Playwright được chạy lại trên database `forme_test`. Mapping chi tiết FR-EVT/BR/AC/TC cùng giới hạn browser nằm trong [run summary](verification/2026-11-02/RUN-20261102-SALE-EVENTS/run-summary.md) và [source manifest](verification/2026-11-02/RUN-20261102-SALE-EVENTS/source-manifest.md).
+
+**RUN-20261030-MYSQL (cutover MySQL 8):** reset fixture `forme_test` đạt; 106/106 Node tests Pass tuần tự; migration 4/4 Pass; TypeScript exit 0; production build exit 0; 22/22 Playwright Chromium Pass với một worker. MySQL 8.0.46, Node 24.15.0. Runtime/test/script hiện hành không còn import hoặc cú pháp SQLite; file `.db` cũ không được đọc, sửa hoặc nhập. [Bằng chứng](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Build phát cảnh báo Next.js 16.4.0 có lỗ hổng bảo mật đã biết; cảnh báo này chưa được xử lý trong cutover database.
 
 **RUN-20261028-03 (MVC/SOLID, SRS 1.5):** 83/83 Node tests Pass, TypeScript exit 0, build exit 0. [Summary](verification/2026-10-28/RUN-20261028-03/run-summary.json), [test log](verification/2026-10-28/RUN-20261028-03/node-tests.tap), [build](verification/2026-10-28/RUN-20261028-03/build-final.log), [fingerprint](verification/2026-10-28/RUN-20261028-03/source-manifest.json). Chạy lại TC-001–081, bổ sung TC-082–083 về dependency lifecycle (NFR-MAINT-01). Không nâng trạng thái nghiệm thu FR/AC: browser/E2E và visual PDF chưa chạy. Hai lần build đầu lỗi quyền mkdir trong `.next`; lần có quyền đầy đủ sinh trang thành công nhưng dừng bởi cảnh báo SecurityFatalError của Next.js; lần chạy lại cuối exit 0. Cảnh báo dependency vẫn cần xử lý riêng, build Pass không xác nhận an toàn bảo mật. Các bảng RUN02 bên dưới giữ nguyên bằng chứng lịch sử theo từng TC.
 
@@ -19,9 +21,30 @@ Cập nhật 28/10/2026 · Nguồn chuẩn: [SRS 1.5](SRS.md) · [Given/When/The
 
 Các ma trận RUN01 nằm trong phụ lục lịch sử. Ma trận yêu cầu thay đổi và bảng 81 ca RUN02 ở phần chính là bằng chứng hiện hành. UI/Playwright, build và bố cục PDF chưa chạy trong RUN02; mọi TC nghiệm thu cần các bằng chứng đó tiếp tục Not run/Partial.
 
-## Ma trận hiện hành — yêu cầu thay đổi sau baseline (RUN02)
+## Ma trận hiện hành — yêu cầu thay đổi sau baseline
 
-Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions của nó. TC nghiệm thu TC-243–253 vẫn Not run; do đó AC liên quan chỉ Partial, hoặc Not covered khi chưa có module Event. Với FR/AC khác, dùng các dòng truy vết nguồn trong phụ lục RUN01 và bằng chứng TC-001–062 chạy lại trong RUN02; không kế thừa nhãn “Verified (baseline)” như kết quả nghiệm thu hiện hành.
+Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions của nó. TC-252 đã Pass trong RUN-20261102-SALE-EVENTS; các TC nghiệm thu TC-243–251 và TC-253 vẫn Not run. Với FR/AC khác, dùng các dòng truy vết nguồn trong phụ lục RUN01 và bằng chứng TC-001–062 chạy lại trong RUN02; không kế thừa nhãn “Verified (baseline)” như kết quả nghiệm thu hiện hành.
+
+## Module Event - requirement → test → result
+
+| TC / yêu cầu | Exact executable evidence | Kết quả RUN-20261102-SALE-EVENTS |
+| --- | --- | --- |
+| TC-226 · FR-EVT-01,13 · AC-26 | `sale event admin API authorizes before parsing and enforces same-origin writes`; `sale event admin API creates, lists, replaces, previews and deletes events`; `CUSTOMER không thể mở màn hình Event`; `ADMIN tạo, xem giá, sửa trạng thái và xóa Event` | Pass |
+| TC-227 · FR-EVT-02–03 · AC-27 | `sale event domain normalizes create input and requires complete replace input`; `sale event domain rejects invalid text, time, products and enabled empty events` | Pass |
+| TC-228 · FR-EVT-13–14 · AC-28 | `sale event banner encoding reuses image validation with a configurable bounding box`; `sale event repository rejects missing products and rolls back failed child writes`; admin API multipart tests | Pass |
+| TC-229 · FR-EVT-04,10 · BR-09 · AC-29 | `sale event pricing uses half-open clock boundaries and per-product discounts`; `public sale event banner is available only while the event has a published real discount` | Pass |
+| TC-230 · FR-EVT-05 · BR-10 · AC-30 | `sale event repository allows adjacent schedules and rejects stable overlap IDs`; `sale event concurrency serializes competing enabled schedules for one product` | Pass |
+| TC-231 · FR-EVT-06–07 · BR-11 · AC-31 | pricing/domain/catalog tests; card/cart prices in `Event hiển thị banner, giá giảm và bộ lọc URL phục hồi bằng Back/Forward` | Pass |
+| TC-232 · FR-EVT-10–11 · AC-32 | `Event hiển thị banner, giá giảm và bộ lọc URL phục hồi bằng Back/Forward`; URL state asserts product/empty UI and sale links on home/cart/account/mobile | Pass (Chromium) |
+| TC-233 · FR-EVT-09 · AC-33 | `price changed rejects atomically while correct and legacy callers use server sale prices`; `PRICE_CHANGED giữ form, gửi expectedUnitPrice và dùng mã mới sau refresh` | Pass |
+| TC-234 · FR-EVT-08–09 · BR-12 · AC-34 | `checkout replay wins before current event price and changed expected payload conflicts`; storefront retry asserts new displayed price, expected price and new idempotency key | Pass |
+| TC-235 · FR-EVT-08 · AC-35 | sale shipping threshold, rollback, oversell and storage failure tests | Pass |
+| TC-236 · FR-EVT-08,14 · AC-36 | `sale event checkout snapshot survives event deletion in history reports and PDF`; PDF renderer rows assert 150.000đ revenue, 90.000đ cost, 60.000đ profit | Pass |
+| TC-237 · FR-EVT-03,10,14 · AC-37 | migration repeatability; cascade/empty Event; unpublished product/banner and no-Event compatibility tests | Pass |
+| TC-238 · FR-EVT-12–13 · NFR-UX-04 · AC-38 | `timer và focus bỏ giá stale, khóa checkout rồi phục hồi sau retry`; responsive/admin keyboard/banner image tests | Pass (Chromium) |
+| TC-252 · FR-EVT-15 · AC-52 | enabled empty cascade repository/catalog tests; admin form blocks enabled empty Event and permits management | Pass |
+
+## Ma trận RUN02 và thay đổi sau baseline
 
 | Yêu cầu hiện hành | TC tự động Pass RUN02 | TC nghiệm thu | Triển khai | Kiểm chứng yêu cầu còn thiếu |
 | --- | --- | --- | --- | --- |
@@ -34,8 +57,9 @@ Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions
 | FR-ORD-09 / AC-49 | TC-079, TC-080 | TC-249 Not run | Observed | Partial; cần dữ liệu biến thể mất và rollback ở luồng nghiệm thu |
 | FR-ORD-10 / AC-50 | TC-075, TC-076 | TC-250 Not run | Observed | Partial; cần UI xác nhận thu tiền |
 | FR-REP-10 / AC-51 | TC-077 | TC-251 Not run | Observed | Partial; cần đối chiếu JSON/PDF/top10 và lịch sử |
-| FR-EVT-15 / AC-52 | — | TC-252 Not run | Not implemented | Not covered; Event chưa có module |
+| FR-EVT-15 / AC-52 | sale event repository/catalog/admin UI tests | TC-252 Pass | Observed | Verified trong RUN-20261102-SALE-EVENTS |
 | FR-REP-05 / AC-53 | TC-045, TC-046, TC-048 | TC-253 Not run | Observed | Partial; cột UI đã có, cần browser đối chiếu với API |
+| NFR-REL-01,03; NFR-OPS-01 / AC-54 | TC-084–091 | TC-084–091 Pass | Observed | Verified trong local/test MySQL; chưa kiểm backup/restore hoặc production |
 
 ## Từng testcase tự động — kết quả hiện hành RUN02
 
@@ -185,20 +209,20 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | FR-PDF-02 | AC-22 → TC-222, AC-23 → TC-223 | TC-051 | Observed | Partial | Có PDF nhiều trang; chưa chứng minh đủ mọi hàng/header/chữ/dòng dài |
 | FR-PDF-03 | AC-23 → TC-223 | TC-048, TC-051 | Observed | Partial | Service có chung; chưa UI disable/refetch sau xuất |
 | FR-PDF-04 | AC-22 → TC-222, AC-24 → TC-224 | TC-050, TC-052, TC-053 | Observed | Partial | Auth/offline fetch covered; chưa extract PDF kiểmPII và mọi cách network |
-| FR-EVT-01 | AC-26 → TC-226 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-02 | AC-27 → TC-227 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-03 | AC-27 → TC-227, AC-37 → TC-237 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-04 | AC-29 → TC-229 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-05 | AC-30 → TC-230 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-06 | AC-31 → TC-231 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-07 | AC-31 → TC-231 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-08 | AC-34 → TC-234, AC-35 → TC-235, AC-36 → TC-236 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-09 | AC-33 → TC-233, AC-34 → TC-234 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-10 | AC-29 → TC-229, AC-32 → TC-232, AC-37 → TC-237 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-11 | AC-32 → TC-232 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-12 | AC-38 → TC-238 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-13 | AC-26 → TC-226, AC-28 → TC-228, AC-38 → TC-238 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
-| FR-EVT-14 | AC-28 → TC-228, AC-36 → TC-236, AC-37 → TC-237 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
+| FR-EVT-01 | AC-26 → TC-226 | RUN-SALE TC-226 | Observed | Verified | ADMIN CRUD, quyền và origin Pass |
+| FR-EVT-02 | AC-27 → TC-227 | RUN-SALE TC-227 | Observed | Verified | Validation cấu hình Pass |
+| FR-EVT-03 | AC-27 → TC-227, AC-37 → TC-237 | RUN-SALE TC-227,237 | Observed | Verified | Products/discount/cascade Pass |
+| FR-EVT-04 | AC-29 → TC-229 | RUN-SALE TC-229 | Observed | Verified | Half-open time/status Pass |
+| FR-EVT-05 | AC-30 → TC-230 | RUN-SALE TC-230 | Observed | Verified | Overlap và concurrency Pass |
+| FR-EVT-06 | AC-31 → TC-231 | RUN-SALE TC-231 | Observed | Verified | Integer pricing Pass |
+| FR-EVT-07 | AC-31 → TC-231 | RUN-SALE TC-231 | Observed | Verified | Catalog/cart contract Pass |
+| FR-EVT-08 | AC-34 → TC-234, AC-35 → TC-235, AC-36 → TC-236 | RUN-SALE TC-234–236 | Observed | Verified | Transaction, snapshot, report/PDF Pass |
+| FR-EVT-09 | AC-33 → TC-233, AC-34 → TC-234 | RUN-SALE TC-233–234 | Observed | Verified | PRICE_CHANGED/replay/new key Pass |
+| FR-EVT-10 | AC-29 → TC-229, AC-32 → TC-232, AC-37 → TC-237 | RUN-SALE TC-229,232,237 | Observed | Verified | Banner/public filtering Pass |
+| FR-EVT-11 | AC-32 → TC-232 | RUN-SALE TC-232 | Observed | Verified | URL/Back/Forward/navigation Pass |
+| FR-EVT-12 | AC-38 → TC-238 | RUN-SALE TC-238 | Observed | Verified | Timer/focus/stale lock Pass |
+| FR-EVT-13 | AC-26 → TC-226, AC-28 → TC-228, AC-38 → TC-238 | RUN-SALE TC-226,228,238 | Observed | Verified | Image validation/private/public routes Pass |
+| FR-EVT-14 | AC-28 → TC-228, AC-36 → TC-236, AC-37 → TC-237 | RUN-SALE TC-228,236,237 | Observed | Verified | Atomicity/compatibility/history Pass |
 | FR-INV-09 | AC-43 → TC-243 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
 | FR-CAT-05 | AC-44 → TC-244 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
 | FR-CART-04 | AC-45 → TC-245 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
@@ -207,7 +231,7 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | FR-ORD-09 | AC-48 → TC-248, AC-49 → TC-249 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
 | FR-ORD-10 | AC-50 → TC-250 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
 | FR-REP-10 | AC-51 → TC-251 | — | Change requested | Not run | Tại RUN01 chưa có code; xem ma trận RUN02 hiện hành |
-| FR-EVT-15 | AC-52 → TC-252 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
+| FR-EVT-15 | AC-52 → TC-252 | RUN-SALE TC-252 | Observed | Verified | Empty Event cascade/admin recovery Pass |
 | NFR-SEC-01 | AC-02 → TC-202, AC-24 → TC-224 | TC-013, TC-254 (Not run) | Observed | Partial | Salt/verify covered; chưa assert tokenhash/timing-safe thực thi |
 | NFR-SEC-02 | AC-09 → TC-209, AC-16 → TC-216, AC-24 → TC-224 | TC-004, TC-023, TC-031, TC-032, TC-039, TC-050, TC-056 | Observed | Partial | Assertions backend có bằng chứng; toàn yêu cầu/UI/biên chưa đủ |
 | NFR-SEC-03 | AC-14 → TC-214, AC-24 → TC-224 | TC-024, TC-025, TC-038, TC-043, TC-053, TC-058, TC-256 (Not run) | Observed | Partial | Có SQL-like/ảnh/error tests; chưa audit toàn SQL/ảnhbiên |
@@ -216,11 +240,11 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | NFR-REL-01 | AC-10 → TC-210, AC-49 → TC-249 | TC-016, TC-041, TC-042, TC-043 | Observed | Verified (baseline) | Đúng phạm vi assertions RUN01; cần re-run sau thay đổi liên quan |
 | NFR-REL-02 | AC-11 → TC-211, AC-12 → TC-212, AC-46 → TC-246 | TC-040, TC-042, TC-054 | Observed | Partial | Replay backend covered; recoveryreload thay đổi27/10 |
 | NFR-REL-03 | AC-20 → TC-220, AC-21 → TC-221 | TC-036, TC-045, TC-048, TC-049, TC-054 | Observed | Partial | Sốliệu/overflow/snapshot có TC; chưa tranh đọc/ghi xuyên requests |
-| NFR-REL-04 | AC-30 → TC-230, AC-34 → TC-234 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
+| NFR-REL-04 | AC-30 → TC-230, AC-34 → TC-234 | RUN-SALE TC-230,234 | Observed | Verified | Concurrency và replay Pass |
 | NFR-UX-01 | AC-25 → TC-225 | — | Observed | Not covered | Assertions backend có bằng chứng; toàn yêu cầu/UI/biên chưa đủ |
 | NFR-UX-02 | AC-25 → TC-225 | — | Observed | Not covered | Assertions backend có bằng chứng; toàn yêu cầu/UI/biên chưa đủ |
 | NFR-UX-03 | AC-25 → TC-225 | — | Observed | Not covered | Assertions backend có bằng chứng; toàn yêu cầu/UI/biên chưa đủ |
-| NFR-UX-04 | AC-32 → TC-232, AC-38 → TC-238 | — | Not implemented | Not covered | Event chưa có module/test; TC thiết kế Not run |
+| NFR-UX-04 | AC-32 → TC-232, AC-38 → TC-238 | RUN-SALE TC-232,238 | Observed | Verified | Chromium responsive/keyboard/timer/focus Pass |
 | NFR-PERF-01 | AC-13 → TC-213, AC-17 → TC-217, AC-20 → TC-220, AC-41 → TC-241 | TC-024, TC-035, TC-048, TC-057, TC-259 (Not run) | Observed | Partial | Paging covered; chưa EXPLAIN/index/tải; không SLA |
 | NFR-MAINT-01 | AC-20 → TC-220, AC-23 → TC-223 | TC-014, TC-015, TC-017, TC-037, TC-044, TC-048, TC-258 (Not run) | Observed | Partial | Service DI có TC; chưa toàn contract/sharedPDF text |
 | NFR-OPS-01 | AC-25 → TC-225 | TC-055, TC-061, TC-062, TC-257 (Not run) | Observed | Partial | Seed backup/rollback có TC; chưa phục hồi backup vận hành/bí mật repo |
@@ -254,19 +278,19 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | AC-23 | FR-PDF-02–03 | TC-048, TC-051 | TC-223 (Not run) | Observed | Partial | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
 | AC-24 | NFR-SEC-02,05 | TC-017, TC-023, TC-031, TC-032, TC-050, TC-056 | TC-224 (Not run) | Observed | Partial | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
 | AC-25 | NFR-UX-01–03 | — | TC-225 (Not run) | Observed | Not covered | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
-| AC-26 | FR-EVT-01,13; UC-15–16 | — | TC-226 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-27 | FR-EVT-02–03; UC-15 | — | TC-227 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-28 | FR-EVT-13–14; UC-15 | — | TC-228 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-29 | FR-EVT-04,10; BR-09 | — | TC-229 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-30 | FR-EVT-05; UC-15–16 | — | TC-230 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-31 | FR-EVT-06–07; UC-17 | — | TC-231 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-32 | FR-EVT-10–11; UC-17 | — | TC-232 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-33 | FR-EVT-09; UC-18 | — | TC-233 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-34 | FR-EVT-08–09; BR-12 | — | TC-234 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-35 | FR-EVT-08; UC-05 | — | TC-235 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-36 | FR-EVT-08,14; UC-11–14 | — | TC-236 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-37 | FR-EVT-03,10,14 | — | TC-237 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
-| AC-38 | FR-EVT-12–13; NFR-UX-04 | — | TC-238 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
+| AC-26 | FR-EVT-01,13; UC-15–16 | RUN-SALE TC-226 | TC-226 Pass | Observed | Verified | ADMIN CRUD/auth/origin/banner preview Pass |
+| AC-27 | FR-EVT-02–03; UC-15 | RUN-SALE TC-227 | TC-227 Pass | Observed | Verified | Boundary validation Pass |
+| AC-28 | FR-EVT-13–14; UC-15 | RUN-SALE TC-228 | TC-228 Pass | Observed | Verified | Image/atomic rollback Pass |
+| AC-29 | FR-EVT-04,10; BR-09 | RUN-SALE TC-229 | TC-229 Pass | Observed | Verified | Time/status/banner Pass |
+| AC-30 | FR-EVT-05; UC-15–16 | RUN-SALE TC-230 | TC-230 Pass | Observed | Verified | Overlap/concurrency Pass |
+| AC-31 | FR-EVT-06–07; UC-17 | RUN-SALE TC-231 | TC-231 Pass | Observed | Verified | Pricing/display/sort Pass |
+| AC-32 | FR-EVT-10–11; UC-17 | RUN-SALE TC-232 | TC-232 Pass | Observed | Verified | Chromium navigation/URL/UI Pass |
+| AC-33 | FR-EVT-09; UC-18 | RUN-SALE TC-233 | TC-233 Pass | Observed | Verified | Atomic PRICE_CHANGED + client refresh Pass |
+| AC-34 | FR-EVT-08–09; BR-12 | RUN-SALE TC-234 | TC-234 Pass | Observed | Verified | Server price/snapshot/replay Pass |
+| AC-35 | FR-EVT-08; UC-05 | RUN-SALE TC-235 | TC-235 Pass | Observed | Verified | Rollback/stock/shipping Pass |
+| AC-36 | FR-EVT-08,14; UC-11–14 | RUN-SALE TC-236 | TC-236 Pass | Observed | Verified | History/report/PDF renderer rows Pass |
+| AC-37 | FR-EVT-03,10,14 | RUN-SALE TC-237 | TC-237 Pass | Observed | Verified | Cascade/published/migration compatibility Pass |
+| AC-38 | FR-EVT-12–13; NFR-UX-04 | RUN-SALE TC-238 | TC-238 Pass | Observed | Verified | Chromium timer/focus/stale lock/a11y/responsive Pass |
 | AC-39 | FR-REP-07; UC-13; NFR-UX-01–03 | — | TC-239 (Not run) | Observed | Not covered | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
 | AC-40 | FR-REP-08; FR-REP-05; UC-13 | TC-048 | TC-240 (Not run) | Observed | Partial | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
 | AC-41 | FR-REP-09; FR-INV-07; UC-09,13 | TC-056, TC-057 | TC-241 (Not run) | Observed | Partial | Thiếu browser/visual hoặc một số điều kiện; xem Then TC tự động và TC nghiệm thu |
@@ -280,7 +304,7 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | AC-49 | FR-ORD-09; NFR-REL-01; UC-20 | — | TC-249 (Not run) | Change requested | Not run | Tại RUN01 chưa thực thi; xem ma trận RUN02 hiện hành |
 | AC-50 | FR-ORD-10; BR-16; UC-21 | — | TC-250 (Not run) | Change requested | Not run | Tại RUN01 chưa thực thi; xem ma trận RUN02 hiện hành |
 | AC-51 | FR-REP-10; BR-17; UC-13–14 | — | TC-251 (Not run) | Change requested | Not run | Tại RUN01 chưa thực thi; xem ma trận RUN02 hiện hành |
-| AC-52 | FR-EVT-15; BR-18; UC-15–16 | — | TC-252 (Not run) | Not implemented | Not covered | Event chưa triển khai; testcase thiết kế chưa chạy |
+| AC-52 | FR-EVT-15; BR-18; UC-15–16 | RUN-SALE TC-252 | TC-252 Pass | Observed | Verified | Empty Event cascade/admin recovery Pass |
 | AC-53 | FR-REP-05; UC-13 | — | TC-253 (Not run) | Change requested | Not run | Tại RUN01 chưa thực thi; xem ma trận RUN02 hiện hành |
 
 ## Kết quả từng testcase tự động — RUN01

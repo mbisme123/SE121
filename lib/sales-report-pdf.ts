@@ -5,6 +5,9 @@ import { recognitionNote, costNote, type SalesReport, type SalesTotals } from ".
 const currency = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} đ`;
 const labels = ["Số đơn", "Số sản phẩm bán", "Doanh thu hàng hóa", "Giá vốn quy ước 60%", "Lợi nhuận gộp ước tính", "Phí giao hàng", "Tổng giá trị đơn"];
 const values = (row: SalesTotals) => [row.orderCount, row.unitsSold, row.revenue, row.estimatedCost, row.estimatedProfit, row.shipping, row.orderTotal];
+export const salesPdfProductRows = (report: SalesReport) => report.products.items.map(row => [
+  `${row.productName}\nID: ${row.productId}`, String(row.unitsSold), currency(row.revenue), currency(row.estimatedCost), currency(row.estimatedProfit),
+]);
 
 export function renderSalesPdf(report: SalesReport): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -81,7 +84,7 @@ export function renderSalesPdf(report: SalesReport): Promise<Buffer> {
         doc.y = y + 16;
       }
       table("Theo thời gian", ["Kỳ", ...labels], [78, 52, 66, 113, 113, 113, 113, width - 648], report.periods.map(row => [row.key, ...values(row).map((value, index) => index < 2 ? String(value) : currency(value))]));
-      table("Sản phẩm đã bán - toàn bộ kết quả", ["Tên / ID sản phẩm", "Số lượng", "Doanh thu", "Giá vốn quy ước 60%", "Lợi nhuận ước tính"], [width - 416, 56, 120, 120, 120], report.products.items.map(row => [`${row.productName}\nID: ${row.productId}`, String(row.unitsSold), currency(row.revenue), currency(row.estimatedCost), currency(row.estimatedProfit)]));
+      table("Sản phẩm đã bán - toàn bộ kết quả", ["Tên / ID sản phẩm", "Số lượng", "Doanh thu", "Giá vốn quy ước 60%", "Lợi nhuận ước tính"], [width - 416, 56, 120, 120, 120], salesPdfProductRows(report));
       const range = doc.bufferedPageRange();
       for (let index = range.start; index < range.start + range.count; index++) {
         doc.switchToPage(index);

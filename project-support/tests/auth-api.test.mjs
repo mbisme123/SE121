@@ -13,7 +13,7 @@ const { hashPassword } = await import("../../lib/auth.ts");
 const pool = getPool();
 after(() => pool.end());
 await pool.execute("DELETE FROM login_attempts WHERE email_hash = ?", [createHash("sha256").update("blocked@gmail.com").digest("hex")]);
-await pool.execute("DELETE FROM users WHERE email IN (?, ?, ?, ?, ?)", ["an@gmail.com", "customer.guard@gmail.com", "root.admin@gmail.com", "new.admin@gmail.com", "managed.customer@gmail.com"]);
+await pool.execute("DELETE FROM users WHERE email IN (?, ?, ?, ?, ?, ?)", ["an@gmail.com", "cookie.test@gmail.com", "customer.guard@gmail.com", "root.admin@gmail.com", "new.admin@gmail.com", "managed.customer@gmail.com"]);
 
 const origin = "http://local.test";
 const password = "12345678";
@@ -64,6 +64,31 @@ test("auth lifecycle creates only customers and uses an opaque HttpOnly session"
   response = await login(request("/api/auth/login", { email: "AN@gmail.com", password }));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).data.user.role, "CUSTOMER");
+});
+
+test("production cookies stay secure except on the dedicated localhost test database", async () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  process.env.NODE_ENV = "production";
+  try {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+    const local = await register(new Request("http://localhost:3100/api/auth/register", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3100" },
+      body: JSON.stringify({ fullName: "Cookie Test", email: "cookie.test@gmail.com", password, passwordConfirmation: password }),
+    }));
+    assert.doesNotMatch(local.headers.get("set-cookie"), /;\s*Secure/i);
+
+    const https = await login(new Request("https://shop.example/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: "https://shop.example" },
+      body: JSON.stringify({ email: "cookie.test@gmail.com", password }),
+    }));
+    assert.match(https.headers.get("set-cookie"), /;\s*Secure/i);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+  }
 });
 
 test("auth rejects cross-origin and duplicate registration without leaking internals", async () => {

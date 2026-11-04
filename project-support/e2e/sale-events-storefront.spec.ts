@@ -28,19 +28,29 @@ test("Event hiển thị banner, giá giảm và bộ lọc URL phục hồi b�
     await page.goto(baseUrl);
     const banner = page.getByRole("article").filter({ hasText: title });
     await expect(banner.getByRole("img", { name: `Banner ${title}` })).toBeVisible();
-    await expect(banner.getByRole("link", { name: "Xem ưu đãi" })).toBeVisible();
+    await expect(banner.getByRole("link", { name: "Xem sản phẩm giảm giá" })).toBeVisible();
     await expect(banner.getByText(/\d+:\d{2}:\d{2}/)).toBeVisible();
-    await banner.getByRole("link", { name: "Xem ưu đãi" }).click();
+    await banner.getByRole("link", { name: "Xem sản phẩm giảm giá" }).click();
     await expect(page).toHaveURL(new RegExp(`eventId=${event.id}`));
     await expect(page.locator(".product-card")).toHaveCount(1);
     await expect(page.locator(".product-card .price del")).toBeVisible();
 
     await page.getByRole("link", { name: "Giảm giá", exact: true }).first().click();
     await expect(page).toHaveURL(`${baseUrl}/?sale=1#collection`);
+    await expect(page.locator(".product-card")).toHaveCount(1);
+    await page.goto(`${baseUrl}/?sale=1&query=khong-co-san-pham#collection`);
+    await expect(page.getByText("Hiện chưa có sản phẩm giảm giá")).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/sale=1/);
+    await expect(page.locator(".product-card")).toHaveCount(1);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`eventId=${event.id}`));
+    await expect(page.locator(".product-card")).toHaveCount(1);
     await page.goForward();
     await expect(page).toHaveURL(/sale=1/);
+    await expect(page.locator(".product-card")).toHaveCount(1);
+    await page.goForward();
+    await expect(page.getByText("Hiện chưa có sản phẩm giảm giá")).toBeVisible();
 
     await page.goto(`${baseUrl}/?eventId=khong-ton-tai#collection`);
     await expect(page.getByText("Hiện chưa có sản phẩm giảm giá")).toBeVisible();
@@ -50,6 +60,10 @@ test("Event hiển thị banner, giá giảm và bộ lọc URL phục hồi b�
     await expect(page.getByRole("navigation", { name: "Điều hướng khách hàng" }).getByRole("link", { name: "Giảm giá" })).toBeVisible();
     expect(await page.locator("body").evaluate(body => body.scrollWidth)).toBe(320);
     for (const width of [768, 1024, 1440]) { await page.setViewportSize({ width, height: 900 }); expect(await page.locator("body").evaluate(body => body.scrollWidth)).toBe(width); }
+    for (const path of ["/cart", "/account"]) {
+      await page.goto(`${baseUrl}${path}`);
+      await expect(page.getByRole("link", { name: "Giảm giá", exact: true }).first()).toBeVisible();
+    }
   } finally {
     await page.context().clearCookies();
     await page.request.post(`${baseUrl}/api/auth/login`, { data: admin, headers: { Origin: baseUrl } });
@@ -66,28 +80,98 @@ test("PRICE_CHANGED giữ form, gửi expectedUnitPrice và dùng mã mới sau 
   const color = product.colors.find((entry: string) => product.colorQuantities[entry] > 0);
   const size = product.sizes.find((entry: string) => product.colorSizeQuantities[color][entry] > 0);
   const keys: string[] = [];
+  const expectedPrices: number[] = [];
+  const refreshedPrice = product.price + 1_000;
+  let catalogRequests = 0;
+  let serveRefreshedCatalog = false;
   let attempts = 0;
+  await page.addInitScript(({ key, item }) => localStorage.setItem(key, JSON.stringify([item])), {
+    key: `forme-cart:user:${encodeURIComponent(user.id)}`,
+    item: { productId: product.id, color, size, quantity: 1 },
+  });
+  await page.route("**/api/catalog", async route => {
+    catalogRequests += 1;
+    if (catalogRequests === 1) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: catalog }) });
+    } else if (!serveRefreshedCatalog) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, error: { message: "Catalog tạm thời lỗi" } }) });
+    } else {
+      const products = catalog.products.map((entry: { id: string }) => entry.id === product.id ? { ...entry, price: refreshedPrice, original: undefined, saleEvent: undefined } : entry);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: { ...catalog, products, serverTime: Date.now(), nextChangeAt: null } }) });
+    }
+  });
   await page.route("**/api/orders", async route => {
     const input = route.request().postDataJSON();
     keys.push(input.idempotencyKey);
-    expect(input.items[0].expectedUnitPrice).toBe(product.price);
+    expectedPrices.push(input.items[0].expectedUnitPrice);
     attempts += 1;
     if (attempts === 1) await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ ok: false, error: { code: "PRICE_CHANGED", message: "Giá đã đổi" } }) });
-    else await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ok: true, data: { order: { id: "event-price-retry", total: product.price + 30000 } } }) });
+    else await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ok: true, data: { order: { id: "event-price-retry", total: refreshedPrice + 30000 } } }) });
   });
   await page.goto(`${baseUrl}/cart`);
-  await page.evaluate(({ key, item }) => localStorage.setItem(key, JSON.stringify([item])), { key: `forme-cart:user:${encodeURIComponent(user.id)}`, item: { productId: product.id, color, size, quantity: 1 } });
-  await page.reload();
   await page.getByRole("button", { name: "Tiếp tục đặt hàng" }).click();
   await page.getByLabel("Họ và tên").fill("Nguyễn Event");
   await page.getByLabel("Số điện thoại").fill("0901234567");
   await page.getByLabel("Địa chỉ giao hàng").fill("123 Đường kiểm thử");
   await page.getByRole("button", { name: /Xác nhận đặt hàng/ }).click();
   await expect(page.locator(".cart-checkout .form-error")).toContainText("Giá sản phẩm đã thay đổi");
+  await expect(page.getByRole("alert").filter({ hasText: "Catalog tạm thời lỗi" })).toBeVisible();
   await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn Event");
+  await expect(page.getByRole("button", { name: /Xác nhận đặt hàng/ })).toBeDisabled();
+  serveRefreshedCatalog = true;
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Catalog tạm thời lỗi" })).toHaveCount(0);
+  await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn Event");
+  await expect(page.locator(".cart-item").getByText(new Intl.NumberFormat("vi-VN").format(refreshedPrice), { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /Xác nhận đặt hàng/ })).toBeEnabled();
   await page.getByRole("button", { name: /Xác nhận đặt hàng/ }).click();
   await expect(page.getByText("Đặt hàng thành công!")).toBeVisible();
   expect(keys).toHaveLength(2);
   expect(keys[1]).not.toBe(keys[0]);
+  expect(expectedPrices).toEqual([product.price, refreshedPrice]);
+});
+
+test("timer và focus bỏ giá stale, khóa checkout rồi phục hồi sau retry", async ({ page }) => {
+  const customer = { email: "test.customer1@gmail.com", password: "12345678" };
+  const login = await page.request.post(`${baseUrl}/api/auth/login`, { data: customer, headers: { Origin: baseUrl } });
+  const user = (await login.json()).data.user;
+  const catalog = (await (await page.request.get(`${baseUrl}/api/catalog`)).json()).data;
+  const product = catalog.products.find((entry: { quantity: number }) => entry.quantity > 0);
+  const color = product.colors.find((entry: string) => product.colorQuantities[entry] > 0);
+  const size = product.sizes.find((entry: string) => product.colorSizeQuantities[color][entry] > 0);
+  const salePrice = Math.max(1, product.price - 1_000);
+  let catalogRequests = 0;
+  let recover = false;
+  await page.addInitScript(({ key, item }) => localStorage.setItem(key, JSON.stringify([item])), {
+    key: `forme-cart:user:${encodeURIComponent(user.id)}`,
+    item: { productId: product.id, color, size, quantity: 1 },
+  });
+  await page.route("**/api/catalog", async route => {
+    catalogRequests += 1;
+    if (catalogRequests === 1) {
+      const now = Date.now();
+      const products = catalog.products.map((entry: { id: string }) => entry.id === product.id ? {
+        ...entry, price: salePrice, original: product.price,
+        saleEvent: { id: "timer-event", title: "Timer Event", discountPercent: 1, endsAt: now + 500 },
+      } : entry);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: { ...catalog, products, events: [], serverTime: now, nextChangeAt: now + 500 } }) });
+    } else if (!recover) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, error: { message: "Không thể làm mới giá" } }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: { ...catalog, serverTime: Date.now(), nextChangeAt: null } }) });
+    }
+  });
+
+  await page.goto(`${baseUrl}/cart`);
+  await expect(page.locator(".cart-item del")).toContainText(new Intl.NumberFormat("vi-VN").format(product.price));
+  await expect(page.getByRole("alert").filter({ hasText: "Không thể làm mới giá" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tiếp tục đặt hàng" })).toBeDisabled();
+  await expect(page.locator(".cart-item del")).toHaveCount(0);
+
+  recover = true;
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(page.getByRole("button", { name: "Tiếp tục đặt hàng" })).toBeEnabled();
+  const beforeFocus = catalogRequests;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => catalogRequests).toBeGreaterThan(beforeFocus);
 });

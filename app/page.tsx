@@ -218,7 +218,7 @@ function StorefrontContent() {
               <img src={event.bannerUrl} alt={`Banner ${event.title}`} />
               <div><p>Event giảm giá</p><h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
                 <time dateTime={new Date(event.endsAt).toISOString()} aria-label={`Còn ${hours} giờ ${minutes} phút ${seconds} giây`}>{hours}:{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</time>
-                <Link className="primary-button" href={`/?sale=1&eventId=${encodeURIComponent(event.id)}#collection`}>Xem ưu đãi <Icon name="arrow" /></Link>
+                <Link className="primary-button" href={`/?sale=1&eventId=${encodeURIComponent(event.id)}#collection`}>Xem sản phẩm giảm giá <Icon name="arrow" /></Link>
               </div>
             </article>;
           })}
