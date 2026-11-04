@@ -2,33 +2,34 @@
 
 **Website cửa hàng quần áo FORME**
 
-Đồ án SE102 · Phiên bản SRS 1.5 · Ngày đối chiếu 28/10/2026
+Đồ án SE102 · Phiên bản SRS 1.6 · Ngày đối chiếu 30/10/2026
 
 Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy tắc nghiệp vụ, dữ liệu và điều kiện nghiệm thu của website FORME. Hệ thống hỗ trợ khách chọn quần áo theo màu và kích cỡ, đặt hàng thanh toán tiền mặt khi nhận hàng, tra cứu lịch sử mua hàng; quản trị viên quản lý kho, tạo tài khoản và xem báo cáo bán hàng. Phiên bản 1.1 bổ sung yêu cầu Event giảm giá theo từng sản phẩm, banner và luồng xác nhận giá ưu đãi. Tài liệu dùng làm căn cứ đối chiếu giữa yêu cầu đồ án, thiết kế, triển khai và kiểm thử.
 
 ## 0 Kiểm soát tài liệu và trạng thái
 
-**Cập nhật 28/10/2026:** tài liệu/test/spec đặt dưới project-support/. Các đường dẫn code app/, components/, lib/, scripts/, package.json vẫn tính từ root ứng dụng. Lệnh hiện hành: npm test; npm run typecheck; npm run build; npm run test:e2e. Chạy E2E chỉ với database thử riêng theo test-database.md.
+**Cập nhật 30/10/2026:** runtime, script và kiểm thử hiện dùng MySQL 8 qua `mysql2/promise`; schema được quản lý bằng các migration SQL trong `database/migrations/`. Cấu hình runtime dùng `DATABASE_URL`; kiểm thử phá dữ liệu bắt buộc dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test`. Lệnh kiểm chứng hiện hành: `npm run db:test:reset`, `npm test`, `npm run typecheck`, `npm run build`, `npm run test:e2e`.
 
-**Bằng chứng sau thay đổi:** [RUN-20261028-02](verification/2026-10-28/RUN-20261028-02/run-summary.json): 81/81 Node tests Pass, TypeScript exit 0. Trạng thái Observed chỉ xác nhận có triển khai; nghiệm thu UI/Playwright/build/visual PDF chưa được thực hiện trong lần chạy này. Xem ma trận hiện hành ở đầu REQUIREMENTS-TRACEABILITY.md.
+**Bằng chứng hiện hành:** [RUN-20261030-MYSQL](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md): fixture MySQL đạt; 106/106 Node tests Pass; migration 4/4 Pass; TypeScript và production build exit 0; Playwright Chromium 22/22 Pass. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
 
-**Ưu tiên trạng thái:** cập nhật 28/10 và bảng RUN02 thay các nhận xét tiến độ 27/10 bên dưới; RUN01 vẫn là baseline lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
+**Ưu tiên trạng thái:** cập nhật MySQL và RUN-20261030-MYSQL thay các nhận xét về SQLite hoặc trạng thái kiểm thử cũ; RUN01–RUN03 vẫn là bằng chứng lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
 
 Đây là **nguồn yêu cầu chuẩn hiện hành**, hợp nhất nguyên nội dung bản tổng hợp 1.1 ngày 15/10/2026 và bổ sung truy vết yêu cầu báo cáo đã có trong SPEC-sales-reports.md. Các SPEC ở thư mục gốc và bản tổng hợp cũ là nguồn lịch sử, không phải nguồn kết quả nghiệm thu. Giữ nguyên các ID FR/NFR/BR/UC/AC của bản tổng hợp 1.1.
 
-- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%; nhu cầu Event với phần trăm riêng từng sản phẩm/banner/mục Giảm giá. Chi tiết Event vẫn Proposed/Draft theo nguồn, chưa tự phê duyệt. SRS 1.5 là chuẩn tham chiếu thống nhất, không hàm ý toàn bộ chi tiết đã được người dùng phê duyệt.
-- **Implementation status:** Observed = tìm thấy xử lý trong code ngày 27/10; Partial = còn khác biệt; Not implemented = chưa có module đáp ứng. Có code không đồng nghĩa đạt nghiệm thu.
-- **Verification status:** [Ma trận truy vết](REQUIREMENTS-TRACEABILITY.md), [testcase](TEST-CASES.md), [RUN-20261027-01](verification/2026-10-27/RUN-20261027-01/run-summary.json). Pass của TC chỉ áp dụng assertions đã chạy; 62/62 test Pass không đồng nghĩa toàn FR/AC đạt.
-- SRS này ưu tiên khi có mâu thuẫn với tài liệu cũ; các đề xuất chưa duyệt không tự thành baseline. Bản DOCX dac-ta-yeu-cau-phan-mem-forme.docx là **bản xuất cũ**, không đồng bộ SRS 1.5; không chỉnh/tái xuất lần này.
-- Không đặt SLA/ngưỡng coverage. QA 20/10 là Historical. Lần này chưa chạy browser/HTTP server/kiểm tra trực quan PDF.
+- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%, vòng đời COD tối thiểu và chuyển nền dữ liệu sang MySQL 8. Chi tiết Event vẫn Proposed/Draft theo nguồn, chưa tự phê duyệt. SRS 1.6 là chuẩn tham chiếu thống nhất.
+- **Implementation status:** Observed = tìm thấy xử lý trong code hiện hành; Partial = còn điều kiện chưa kiểm chứng; Not implemented = chưa có module đáp ứng. Có code không đồng nghĩa đạt nghiệm thu.
+- **Verification status:** xem [ma trận truy vết](REQUIREMENTS-TRACEABILITY.md), [testcase](TEST-CASES.md) và [RUN-20261030-MYSQL](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Pass chỉ áp dụng assertions và môi trường đã ghi trong bằng chứng.
+- SRS này ưu tiên khi có mâu thuẫn với tài liệu cũ. Bản DOCX dac-ta-yeu-cau-phan-mem-forme.docx là **bản xuất cũ**, không đồng bộ SRS 1.6; không chỉnh/tái xuất lần này.
+- Không đặt SLA/ngưỡng coverage. QA 20/10 và các RUN trước ngày 30/10 là Historical. Chromium đã chạy; Firefox, WebKit và kiểm tra trực quan PDF chưa chạy trong RUN MySQL.
 
-| Phân hệ | Implementation status 27/10 | Code đối chiếu | Verification |
+| Phân hệ | Implementation status 30/10 | Code đối chiếu | Verification |
 | --- | --- | --- | --- |
-| Tài khoản/phiên | Observed | lib/auth.ts, auth-service.ts, auth-api.ts, auth-repository.ts | Backend có TC; redirect/expiry/header toàn hệ thống chưa đủ |
-| Kho/catalog/giỏ/COD | Observed | lib/inventory*, catalog-service.ts, catalog.ts, orders.ts, order-repository.ts; components/use-cart.ts, CheckoutForm.tsx | Backend có TC; UI và biên phí chính xác chưa đủ |
-| Lịch sử | Observed | lib/order-history.ts, order-history-api.ts, order-history-repository.ts; app/account/orders, app/admin/orders | API/service có TC; UI chưa chạy |
-| Báo cáo/PDF | Observed trong code; chưa nghiệm thu UI | lib/sales-reports.ts, sales-report-api.ts, sales-report-pdf.ts; components/SalesReports.tsx | Backend/PDF binary có TC; code đã có cột giá vốn/lợi nhuận, chưa xác minh UI |
-| Biểu đồ/bán chạy/cảnh báo | Observed | components/SalesReports.tsx, ReportCharts.tsx, StockAlerts.tsx; lib/stock-alerts.ts, stock-alert-api.ts | Top10/cảnh báo backend có TC; UI chưa chạy |
+| Tài khoản/phiên | Observed | lib/auth-service.ts, auth-api.ts, auth-repository.ts | Node và Chromium có bằng chứng; expiry 7 ngày/HTTPS production chưa kiểm chứng |
+| Kho/catalog/giỏ/COD | Observed | lib/inventory*, catalog-service.ts, orders.ts, order-repository.ts; components/use-cart.ts, CheckoutForm.tsx | Node và Chromium có bằng chứng; Firefox/WebKit chưa chạy |
+| Lịch sử | Observed | lib/order-history.ts, order-history-api.ts, order-history-repository.ts; app/account/orders, app/admin/orders | Node và Chromium có bằng chứng |
+| Báo cáo/PDF | Observed | lib/sales-reports.ts, sales-report-api.ts, sales-report-pdf.ts; components/SalesReports.tsx | Node và Chromium có bằng chứng; chưa kiểm tra trực quan PDF nhiều trang |
+| Biểu đồ/bán chạy/cảnh báo | Observed | components/SalesReports.tsx, ReportCharts.tsx, StockAlerts.tsx; lib/stock-alerts.ts, stock-alert-api.ts | Node và Chromium có bằng chứng |
+| Nền dữ liệu MySQL | Observed | lib/database.ts; database/migrations; scripts/prepare-test-db.mjs; compose.yaml | Migration 4/4, fixture và toàn bộ suite MySQL đạt trong RUN-20261030-MYSQL |
 | Event | Not implemented | Chưa có route /admin/events, bảng sale_events hoặc pricing Event/expectedUnitPrice trong code khảo sát | Not covered; không dùng TC catalog/orders cũ cho Event |
 
 ## 1 Giới thiệu
@@ -95,10 +96,11 @@ Luồng xử lý chính: giao diện → API route → bộ xử lý HTTP → d�
 | Giao diện | React và React DOM khai báo ^19.2.0; TypeScript ^5 |
 | Lưu trữ | MySQL 8.0.16+ qua `mysql2/promise`; pool, transaction và khóa dòng; `utf8mb4` |
 | Cấu hình database | `DATABASE_URL`; kiểm thử bắt buộc dùng `TEST_DATABASE_URL` tách biệt với hậu tố `_test`/`_dev` |
+| Schema | Migration tăng dần trong `database/migrations/*.up.sql`; down migration chỉ được phép trên database test được xác nhận tường minh |
 | Ảnh và PDF | Sharp 0.35.5; PDFKit ^0.20.2; font PDF nằm trong assets/fonts |
 | Phía khách | Trình duyệt hỗ trợ JavaScript, cookie, dialog và các API web được ứng dụng sử dụng |
 
-Giỏ hàng dùng localStorage khi khả dụng, nếu không thì hoạt động trong bộ nhớ trang. Máy chủ cần nơi lưu file bền vững. Font giao diện/ảnh giới thiệu/font PDF hiện có tài nguyên cục bộ theo README; ảnh sản phẩm nhập kho lưu trong cơ sở dữ liệu.
+Giỏ hàng dùng localStorage khi khả dụng, nếu không thì hoạt động trong bộ nhớ trang. Font giao diện/ảnh giới thiệu/font PDF hiện có tài nguyên cục bộ theo README; ảnh sản phẩm nhập kho lưu trong MySQL. Các file SQLite `.db` cũ chỉ là bản lưu lịch sử: ứng dụng, script và test hiện hành không đọc, ghi hoặc tự động nhập dữ liệu từ các file này.
 
 ### 2.3 Tác nhân và nhu cầu
 
@@ -621,13 +623,15 @@ Một user có nhiều sessions và nhiều orders; user quản trị có thể 
 
 ### 6.2 Ràng buộc toàn vẹn
 
-- Các bảng MySQL dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint; các định danh/idempotency dùng collation nhị phân. Email duy nhất không phân biệt hoa thường; cặp user_id và idempotency_key trong orders duy nhất.
+- Các bảng MySQL dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint; các định danh/idempotency dùng collation nhị phân. Email duy nhất dùng collation không phân biệt hoa thường; cặp user_id và idempotency_key trong orders duy nhất.
 - Tồn và ngưỡng không âm; số lượng mua từ 1 tới 10; đơn giá dương; subtotal dương; shipping không âm; total bằng subtotal cộng shipping.
 - orders giữ CASH và payment_status=PENDING để tương thích schema cũ; vòng đời và thời điểm thu tiền lưu riêng theo thiết kế thay đổi27/10. DTO suy paymentStatus=PAID chỉ từ bằng chứng đã thu, không từ CASH/orderStatus tự động.
 - Timestamp lưu epoch milliseconds. DTO API dùng camelCase; cột cơ sở dữ liệu dùng snake_case.
 - Xóa hàng kéo theo màu và size, không kéo theo dòng đơn; khóa ngoại user_id của đơn không thiết lập xóa đơn dây chuyền.
 - Index phục vụ phiên theo người dùng, màu theo hàng, dòng theo đơn và lịch sử theo user_id, created_at, id hoặc created_at, id.
 - Báo cáo không cần bảng giá vốn mới; giá vốn được suy từ unit_price snapshot. Ảnh sản phẩm được lưu dạng BLOB trong MySQL, không có ảnh snapshot ở order_items.
+- Tiền và timestamp dùng `BIGINT`; driver phải trả số lớn dưới dạng chuỗi và lớp nghiệp vụ chỉ chuyển sang số sau khi kiểm tra miền an toàn. Các thao tác cạnh tranh về tồn, phiên bản kho, idempotency và hoàn tồn dùng transaction InnoDB cùng khóa dòng phù hợp.
+- Migration `.up.sql` phải chạy lặp lại an toàn trên schema hiện hành. Down migration không được chạy trên database phát triển hoặc production; reset fixture chỉ được nhận `TEST_DATABASE_URL` riêng và không được fallback sang `DATABASE_URL`.
 
 ### 6.3 Dữ liệu trao đổi chính
 
@@ -648,7 +652,7 @@ Các bảng và trường trao đổi dưới đây là thiết kế đề xuấ
 | sale_events | id khóa chính; title; description; starts_at; ends_at; enabled thuộc 0/1; banner BLOB; created_at; CHECK starts_at < ends_at |
 | sale_event_products | Khóa chính ghép event_id và product_id; event_id tham chiếu sale_events, product_id tham chiếu inventory, đều ON DELETE CASCADE; discount_percent nguyên 1–99 |
 
-Hai bảng dùng STRICT; thêm index theo sản phẩm và Event để đọc giá, kiểm tra trùng. Một Event có nhiều sản phẩm, một sản phẩm có thể thuộc nhiều Event ở các khoảng không xung đột khi bật. Migration không thay dữ liệu giá, tồn hay nội dung đơn cũ. Trạng thái Event được suy ra, không lưu cột tự cập nhật.
+Hai bảng đề xuất dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint theo quy ước schema MySQL hiện hành; thêm index theo sản phẩm và Event để đọc giá, kiểm tra trùng. Một Event có nhiều sản phẩm, một sản phẩm có thể thuộc nhiều Event ở các khoảng không xung đột khi bật. Migration không thay dữ liệu giá, tồn hay nội dung đơn cũ. Trạng thái Event được suy ra, không lưu cột tự cập nhật.
 
 **DTO Event quản trị:** id, title, description, startsAt, endsAt, enabled, products, bannerUrl và trạng thái suy ra; products gồm productId, discountPercent. Danh sách có events, total, page, totalPages, serverTime; không có BLOB banner trong JSON.
 
@@ -766,11 +770,11 @@ Hợp đồng cập nhật kho bổ sung version/gender. Đơn bổ sung orderSt
 
 ### 8.2 Độ tin cậy và toàn vẹn
 
-**NFR-REL-01.** Ghi kho và đặt đơn phải dùng giao dịch để bảo đảm tất cả thành công hoặc rollback. Kiểm tra tồn có điều kiện để không bán vượt khi các yêu cầu cạnh tranh.
+**NFR-REL-01.** Ghi kho, đặt đơn, hủy đơn và cập nhật vòng đời phải dùng transaction InnoDB để bảo đảm tất cả thành công hoặc rollback. Các đường cạnh tranh khóa dòng bằng `SELECT ... FOR UPDATE` hoặc cập nhật có điều kiện; không bán vượt, ghi đè phiên bản kho mới hơn hoặc hoàn tồn hai lần.
 
 **NFR-REL-02.** Chống gửi lại phải dựa vào khóa theo tài khoản và nội dung chuẩn hóa. Mất phản hồi không được khiến thao tác thử lại trừ tồn hoặc tính doanh thu hai lần.
 
-**NFR-REL-03.** Các bảng báo cáo phải nhất quán trong cùng lần đọc; tổng số nguyên không được âm thầm mất chính xác. Thay đổi sản phẩm không làm hỏng dữ liệu đơn cũ.
+**NFR-REL-03.** Các bảng báo cáo phải nhất quán trong cùng lần đọc; `BIGINT` từ MySQL không được âm thầm mất chính xác khi qua JavaScript. Thay đổi sản phẩm không làm hỏng dữ liệu đơn cũ.
 
 **NFR-REL-04.** Phần Event phải kiểm tra trùng lịch và ghi cấu hình trong cùng giao dịch; đọc giá kho và ưu đãi cùng snapshot đặt đơn. Dùng một giờ máy chủ mỗi lần xử lý để tránh hai dòng cùng đơn thuộc hai trạng thái lịch khác nhau. Timer trình duyệt hỗ trợ hiển thị, không thay kiểm tra giá của máy chủ.
 
@@ -790,7 +794,7 @@ Hợp đồng cập nhật kho bổ sung version/gender. Đơn bổ sung orderSt
 
 **NFR-MAINT-01.** Giữ tách biệt HTTP, nghiệp vụ, repository, xử lý ảnh và tạo PDF; DTO công khai chỉ có trường cần thiết. Dùng chung quy tắc tiền và thời gian giữa các cách xuất dữ liệu.
 
-**NFR-OPS-01.** Database và bí mật không đưa vào mã nguồn công khai. Triển khai cần lưu trữ bền vững và kế hoạch sao lưu, phục hồi. Giỏ và khóa thử lại trong trình duyệt không được coi là bản sao lưu của đơn hàng.
+**NFR-OPS-01.** URL, tài khoản và mật khẩu MySQL không đưa vào mã nguồn công khai. Runtime lấy kết nối từ `DATABASE_URL`; test phá dữ liệu chỉ dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test` và khác database phát triển. Migration tăng dần phải chạy lặp lại được; down migration cần cờ cho phép cùng xác nhận đúng database test. Triển khai production phải có lưu trữ bền vững, giới hạn pool, quản lý secret, sao lưu và thử phục hồi. Giỏ, sessionStorage và file SQLite cũ không phải bản sao lưu của dữ liệu MySQL mới.
 
 ## 9 Tiêu chí nghiệm thu và truy vết
 
@@ -855,14 +859,15 @@ Các dòng dưới đây mô tả điều kiện phải kiểm tra khi nghiệm 
 | AC-51 | FR-REP-10; BR-17; UC-13–14 | JSON/PDF bỏ CANCELLED ở mọi tổng/nhóm/top10; vẫn tính PENDING chưa hủy và giữ60%; lịch sử giữ đơn hủy |
 | AC-52 | FR-EVT-15; BR-18; UC-15–16 | Xóa hàng cuối ẩn banner; Event rỗng xem, lưu enabled=false với products rỗng, tắt hoặc xóa được; bật/lưu enabled=true bị từ chối khi chưa có hàng hợp lệ |
 | AC-53 | FR-REP-05; UC-13 | Bảng sản phẩm hiển thị giá vốn/lợi nhuận khớp backend và phí không gộp lợi nhuận |
+| AC-54 | NFR-REL-01,03; NFR-OPS-01 | MySQL tạo schema từ migration và chạy lại an toàn; định danh/idempotency phân biệt hoa thường còn email không phân biệt; down/reset bị chặn ngoài database `_test`; fixture MySQL tái lập đúng và giao dịch lỗi rollback toàn bộ |
 
 ### 9.2 Cách kiểm tra
 
-Kiểm tra hàm và dịch vụ tập trung vào validation, phân quyền, tiền, ngày, idempotency và snapshot. Kiểm tra tích hợp dùng database MySQL riêng từ `TEST_DATABASE_URL` để chứng minh giao dịch, khóa cạnh tranh, rollback, ràng buộc và truy vấn chủ đơn. Không dùng database phát triển/vận hành để chạy các tình huống xóa hoặc thay đổi tồn.
+Kiểm tra hàm và dịch vụ tập trung vào validation, phân quyền, tiền, ngày, idempotency và snapshot. Kiểm tra tích hợp dùng database MySQL riêng từ `TEST_DATABASE_URL` để chứng minh migration lặp lại, collation, `BIGINT`, giao dịch, khóa cạnh tranh, rollback, ràng buộc và truy vấn chủ đơn. Không dùng database phát triển/vận hành để chạy các tình huống reset, down migration, xóa hoặc thay đổi tồn.
 
 Kiểm tra giao diện cần trình duyệt thật cho chọn biến thể, giỏ, lỗi mạng, menu, dialog, lịch sử, bộ lọc và tải PDF. PDF cần đối chiếu số liệu, trích xuất chữ tiếng Việt và xem bố cục nhiều trang. Kiểm tra bằng mã hoặc unit test không thay thế bằng chứng thao tác giao diện.
 
-Các tệp kiểm tra hiện có tham chiếu theo nhóm: auth, auth-api, backend-services, catalog, store, inventory-api, inventory-stock, inventory-sizes, orders, order-history và sales-reports trong thư mục tests. Bộ kiểm tra có thể chạy bằng Node test runner; kiểm tra kiểu và build lần lượt bằng các script typecheck và build trong package.json. Đã có npm test và npm run test:e2e trong package.json; chưa có script lint.
+Các tệp kiểm tra hiện có tham chiếu theo nhóm: auth, catalog, inventory, orders, reports, `mysql-database`, `inventory-migrations` và `test-database` trong `project-support/tests/`. Quy trình chuẩn reset `forme_test` bằng `npm run db:test:reset`, chạy Node tuần tự bằng `npm test`, rồi `npm run typecheck`, `npm run build` và `npm run test:e2e`. Chưa có script lint.
 
 Phần Event cần thêm fixture và kiểm tra cho AC-26–38, chưa được coi là đã đạt. Dùng clock cố định hoặc truyền vào dịch vụ để kiểm tra biên startsAt/endsAt, không chờ thời gian thật. Kiểm tra giao dịch chồng lịch đồng thời, migration bảo toàn dữ liệu, tương thích caller cũ, giá kỳ vọng và replay sau hết Event. Trình duyệt cần thử điều hướng ưu đãi, banner, timer, mất mạng và xác nhận lại giá; lịch sử, báo cáo cùng PDF cần đối chiếu ví dụ giá sau giảm ở mục 4.5.
 
@@ -897,8 +902,9 @@ Phần Event cần thêm fixture và kiểm tra cho AC-26–38, chưa được c
 | REF-08 | lib/sales-reports.ts; lib/sales-report-*; components/SalesReports.tsx | Công thức hiện hành, bộ lọc, quyền và PDF |
 | REF-09 | app, components, tests | Trang, điều hướng, giỏ, đặt hàng và bộ kiểm tra tương ứng |
 | REF-10 | SPEC-sale-events.md | Phạm vi bổ sung chưa triển khai: quản trị Event, lịch, ảnh, phần trăm theo sản phẩm, giá hiệu lực và checkout |
+| REF-11 | database/migrations; compose.yaml; project-support/docs/test-database.md; docs/superpowers/specs/2026-10-29-mysql-cutover-design.md | Schema MySQL, môi trường local/test, quy tắc migration, seed/reset và quyết định cutover |
 
-Nền tài liệu 1.1 được giữ trong SRS 1.5, áp dụng cho ứng dụng FORME 0.1.0 và phạm vi Event đề xuất trong đồ án SE102. Thay đổi phương thức thanh toán, vai trò, vòng đời đơn, phí giao hàng, cơ chế ưu đãi hoặc cách tính giá vốn cần được phản ánh vào các yêu cầu và ca kiểm tra liên quan.
+Nền tài liệu 1.1 được giữ trong SRS 1.6, áp dụng cho ứng dụng FORME 0.1.0 và phạm vi Event đề xuất trong đồ án SE102. Thay đổi phương thức thanh toán, vai trò, vòng đời đơn, phí giao hàng, cơ chế ưu đãi, nền dữ liệu hoặc cách tính giá vốn cần được phản ánh vào các yêu cầu và ca kiểm tra liên quan.
 
 ## 12 Nguồn và điểm còn mở
 
@@ -931,3 +937,9 @@ Kho có version/expectedVersion và gender; giỏ tách tài khoản và pending
 Bảng order_lifecycle lưu order_id (PK/FK), status, paid_at, updated_at, updated_by, cancellation_note. Đơn cũ thiếu bản ghi được đọc như orderStatus=PENDING/paymentStatus=PENDING mà không backfill; không chỉnh snapshot. Cột orders.payment_status giữ PENDING để tương thích; DTO paymentStatus=PAID chỉ khi paid_at tồn tại, và database chỉ cho paid_at khi status=DELIVERED. Hủy ghi chú biến thể mất và không tự tái tạo.
 
 Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_CHANGED. Không tạo lần đặt mới khi IDEMPOTENCY_CONFLICT còn chưa xác minh. Lỗi mạng, 5xx và thay phiên giữ yêu cầu cũ; storage phiên không ghi được thì không gửi đơn mới. Đóng phiên tab hoặc xóa storage có thể mất recovery; cần đối chiếu lịch sử trước đặt lại.
+
+### 12.4 Chốt chuyển nền dữ liệu ngày 30/10/2026
+
+Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua `mysql2/promise`; không duy trì hai backend song song và không thêm ORM. Schema được tạo bởi migration đánh số trong `database/migrations/`; local/test có thể chạy MySQL 8 bằng `compose.yaml`. Dữ liệu SQLite cũ không được nhập, đọc hoặc đồng bộ ngược; các file `.db` được giữ nguyên làm bản lưu lịch sử theo quyết định cutover.
+
+RUN-20261030-MYSQL ghi nhận fixture `forme_test`, 106/106 Node tests, 4/4 migration tests, typecheck, production build và 22/22 Playwright Chromium đều đạt. Kết quả này chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn, Firefox/WebKit hoặc an toàn của phiên bản Next.js đang có cảnh báo bảo mật.
