@@ -17,7 +17,7 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdfkit"],
   outputFileTracingIncludes: { "/api/admin/reports/sales/pdf": ["./assets/fonts/*"] },
-  experimental: { cpus: 1, workerThreads: true },
+  experimental: { cpus: 1, workerThreads: true, agentUpgrade: "security" },
   async headers() {
     return [
       {
