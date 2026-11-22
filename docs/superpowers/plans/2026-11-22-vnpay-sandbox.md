@@ -307,7 +307,7 @@
   Cover Review Focus:
   - Primitive hoàn đúng size/color/product/version, idempotency do caller lock/state, missing variant note, cap overflow rollback.
   - Claim tối đa 100 due attempts bằng short transaction + lease; hai workers không claim cùng attempt.
-  - QueryDR `00 + transactionStatus=00` áp `PAID`, không hoàn tồn.
+  - QueryDR `00 + transactionStatus=00` khi chưa có IPN chuyển `REVIEW_REQUIRED`, giữ tồn; chỉ IPN hợp lệ được ghi `PAID`.
   - `91` hoặc verified final failure `02` sau expiry áp `EXPIRED+CANCELLED`, hoàn tồn đúng một lần.
   - `01/04/07`, checksum sai, timeout, HTTP/JSON lỗi hoặc restore lỗi → `REVIEW_REQUIRED`, giữ tồn.
   - IPN thắng trước apply QueryDR: re-read `PAID`, bỏ expire. QueryDR expire thắng nhưng IPN success mâu thuẫn: không bán lại âm thầm, giữ `REVIEW_REQUIRED` evidence.
