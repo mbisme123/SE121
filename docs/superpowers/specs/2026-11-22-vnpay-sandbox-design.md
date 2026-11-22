@@ -24,6 +24,7 @@ Nguồn chính thức:
 - https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
 - https://sandbox.vnpayment.vn/apis/docs/faqs/
 - https://sandbox.vnpayment.vn/apis/docs/chuyen-doi-thuat-toan/changeTypeHash.html
+- https://sandbox.vnpayment.vn/apis/docs/truy-van-hoan-tien/querydr%26refund.html
 
 ## 3. Phạm vi
 
@@ -178,6 +179,8 @@ Biến môi trường server-only:
 - `VNPAY_HASH_SECRET`
 - `VNPAY_PAYMENT_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html`
 - `VNPAY_RETURN_URL` là HTTPS public của ứng dụng.
+- `VNPAY_SERVER_IP` là IP public chuẩn hóa dùng cho QueryDR.
+- `TRUST_PROXY=1` chỉ khi request đi qua reverse proxy/tunnel do người vận hành kiểm soát; nếu không, không tin `X-Forwarded-For` do client tự gửi.
 - `PAYMENT_CRON_SECRET`
 
 Không có biến nào mang tiền tố `NEXT_PUBLIC_`. Production build thiếu cấu hình có thể chạy COD; chỉ lựa chọn VNPay bị vô hiệu hóa kèm thông báo cấu hình, không làm lộ secret. IP lấy từ kết nối/proxy đã tin cậy và được chuẩn hóa; không tin tùy ý mọi giá trị `X-Forwarded-For`.
