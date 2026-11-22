@@ -1,6 +1,6 @@
 # Truy vết yêu cầu → testcase → kết quả FORME
 
-Cập nhật 04/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
+Cập nhật 22/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
 
 ## Quy ước
 
@@ -11,9 +11,11 @@ Cập nhật 04/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/The
 
 ## Kết quả hiện hành sau thay đổi
 
+**RUN-20261122-HARDENING:** Next.js 16.4.3 → 16.4.6 theo policy `security`; `npm audit --omit=dev` 0 advisory; 140/140 Node/MySQL tests Pass; TypeScript exit 0; production build exit 0; Playwright Chromium 29/29 Pass. Đây là bằng chứng hồi quy hiện hành trước khi bổ sung các ca nghiệm thu quản trị/báo cáo. [Bằng chứng](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
+
 **RUN-20261102-SALE-EVENTS (module Event giảm giá):** migration 001→003, Node/MySQL, TypeScript, production build và Playwright được chạy lại trên database `forme_test`. Mapping chi tiết FR-EVT/BR/AC/TC cùng giới hạn browser nằm trong [run summary](verification/2026-11-02/RUN-20261102-SALE-EVENTS/run-summary.md) và [source manifest](verification/2026-11-02/RUN-20261102-SALE-EVENTS/source-manifest.md).
 
-**RUN-20261030-MYSQL (cutover MySQL 8):** reset fixture `forme_test` đạt; 106/106 Node tests Pass tuần tự; migration 4/4 Pass; TypeScript exit 0; production build exit 0; 22/22 Playwright Chromium Pass với một worker. MySQL 8.0.46, Node 24.15.0. Runtime/test/script hiện hành không còn import hoặc cú pháp SQLite; file `.db` cũ không được đọc, sửa hoặc nhập. [Bằng chứng](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Build phát cảnh báo Next.js 16.4.0 có lỗ hổng bảo mật đã biết; cảnh báo này chưa được xử lý trong cutover database.
+**RUN-20261030-MYSQL (cutover MySQL 8, lịch sử):** reset fixture `forme_test` đạt; 106/106 Node tests Pass tuần tự; migration 4/4 Pass; TypeScript exit 0; production build exit 0; 22/22 Playwright Chromium Pass với một worker. MySQL 8.0.46, Node 24.15.0. Cảnh báo dependency ở lần chạy này đã được xử lý bởi RUN-20261122-HARDENING. [Bằng chứng](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md).
 
 **RUN-20261028-03 (MVC/SOLID, SRS 1.5):** 83/83 Node tests Pass, TypeScript exit 0, build exit 0. [Summary](verification/2026-10-28/RUN-20261028-03/run-summary.json), [test log](verification/2026-10-28/RUN-20261028-03/node-tests.tap), [build](verification/2026-10-28/RUN-20261028-03/build-final.log), [fingerprint](verification/2026-10-28/RUN-20261028-03/source-manifest.json). Chạy lại TC-001–081, bổ sung TC-082–083 về dependency lifecycle (NFR-MAINT-01). Không nâng trạng thái nghiệm thu FR/AC: browser/E2E và visual PDF chưa chạy. Hai lần build đầu lỗi quyền mkdir trong `.next`; lần có quyền đầy đủ sinh trang thành công nhưng dừng bởi cảnh báo SecurityFatalError của Next.js; lần chạy lại cuối exit 0. Cảnh báo dependency vẫn cần xử lý riêng, build Pass không xác nhận an toàn bảo mật. Các bảng RUN02 bên dưới giữ nguyên bằng chứng lịch sử theo từng TC.
 

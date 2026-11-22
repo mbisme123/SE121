@@ -1,0 +1,27 @@
+# RUN-20261122-HARDENING
+
+Ngày chạy: 22/11/2026 (Asia/Ho_Chi_Minh)
+
+## Phạm vi
+
+- Nâng cấp Next.js theo policy bảo mật chính thức từ 16.4.3 lên 16.4.6.
+- Kiểm tra hồi quy ứng dụng trên database thử `forme_test`.
+- Ghi nhận baseline trước khi bổ sung nghiệm thu UI quản trị/báo cáo và kiểm tra backup/restore.
+
+## Kết quả
+
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npx next --version` | Next.js v16.4.6 |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| `npm run typecheck` | Exit 0 |
+| `npm test` | 140 Pass; 0 Fail/Skipped/Cancelled/Todo |
+| `npm run build` | Exit 0; 24 route/page entries được tạo |
+| `npm run test:e2e -- --project=chromium` | 29 Pass; 0 Fail |
+
+## Môi trường và giới hạn
+
+- Node.js 24.15.0, npm 11.12.1, MySQL qua `TEST_DATABASE_URL` tách biệt.
+- Chromium được chạy với một worker sau `npm run db:test:reset` và `npm run test:app`.
+- Firefox, WebKit, tải lớn, backup/restore và production thật chưa thuộc baseline này.
+- Không lưu URL, tài khoản hoặc mật khẩu database trong bằng chứng.

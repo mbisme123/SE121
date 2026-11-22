@@ -2,21 +2,21 @@
 
 **Website cửa hàng quần áo FORME**
 
-Đồ án SE102 · Phiên bản SRS 1.6 · Ngày đối chiếu 30/10/2026
+Đồ án SE102 · Phiên bản SRS 1.6 · Ngày đối chiếu 22/11/2026
 
 Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy tắc nghiệp vụ, dữ liệu và điều kiện nghiệm thu của website FORME. Hệ thống hỗ trợ khách chọn quần áo theo màu và kích cỡ, đặt hàng thanh toán tiền mặt khi nhận hàng, tra cứu lịch sử mua hàng; quản trị viên quản lý kho, tạo tài khoản và xem báo cáo bán hàng. Phiên bản 1.1 bổ sung yêu cầu Event giảm giá theo từng sản phẩm, banner và luồng xác nhận giá ưu đãi. Tài liệu dùng làm căn cứ đối chiếu giữa yêu cầu đồ án, thiết kế, triển khai và kiểm thử.
 
 ## 0 Kiểm soát tài liệu và trạng thái
 
-**Cập nhật 30/10/2026:** runtime, script và kiểm thử hiện dùng MySQL 8 qua `mysql2/promise`; schema được quản lý bằng các migration SQL trong `database/migrations/`. Cấu hình runtime dùng `DATABASE_URL`; kiểm thử phá dữ liệu bắt buộc dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test`. Lệnh kiểm chứng hiện hành: `npm run db:test:reset`, `npm test`, `npm run typecheck`, `npm run build`, `npm run test:e2e`.
+**Cập nhật 22/11/2026:** runtime, script và kiểm thử dùng MySQL 8 qua `mysql2/promise`; schema được quản lý bằng migration SQL. Next.js đã nâng từ 16.4.3 lên 16.4.6 theo policy bảo mật chính thức. Cấu hình runtime dùng `DATABASE_URL`; kiểm thử phá dữ liệu bắt buộc dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test`. Lệnh kiểm chứng hiện hành: `npm run db:test:reset`, `npm test`, `npm run typecheck`, `npm run build`, `npm run test:e2e -- --project=chromium`.
 
-**Bằng chứng hiện hành:** [RUN-20261030-MYSQL](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md): fixture MySQL đạt; 106/106 Node tests Pass; migration 4/4 Pass; TypeScript và production build exit 0; Playwright Chromium 22/22 Pass. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
+**Bằng chứng hiện hành:** [RUN-20261122-HARDENING](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md): Next.js 16.4.6, npm audit 0 advisory, 140/140 Node/MySQL tests Pass, TypeScript và production build exit 0, Playwright Chromium 29/29 Pass. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
 
-**Ưu tiên trạng thái:** cập nhật MySQL và RUN-20261030-MYSQL thay các nhận xét về SQLite hoặc trạng thái kiểm thử cũ; RUN01–RUN03 vẫn là bằng chứng lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
+**Ưu tiên trạng thái:** RUN-20261122-HARDENING và RUN-20261102-SALE-EVENTS thay các nhận xét triển khai/kiểm thử cũ; RUN-20261030-MYSQL vẫn là bằng chứng chuyển nền dữ liệu, còn RUN01–RUN03 là lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
 
 Đây là **nguồn yêu cầu chuẩn hiện hành**, hợp nhất nguyên nội dung bản tổng hợp 1.1 ngày 15/10/2026 và bổ sung truy vết yêu cầu báo cáo đã có trong SPEC-sales-reports.md. Các SPEC ở thư mục gốc và bản tổng hợp cũ là nguồn lịch sử, không phải nguồn kết quả nghiệm thu. Giữ nguyên các ID FR/NFR/BR/UC/AC của bản tổng hợp 1.1.
 
-- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%, vòng đời COD tối thiểu và chuyển nền dữ liệu sang MySQL 8. Chi tiết Event vẫn Proposed/Draft theo nguồn, chưa tự phê duyệt. SRS 1.6 là chuẩn tham chiếu thống nhất.
+- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%, vòng đời COD tối thiểu, Event giảm giá và nền dữ liệu MySQL 8. SRS 1.6 là chuẩn tham chiếu thống nhất; trạng thái kiểm chứng chi tiết nằm trong ma trận truy vết.
 - **Implementation status:** Observed = tìm thấy xử lý trong code hiện hành; Partial = còn điều kiện chưa kiểm chứng; Not implemented = chưa có module đáp ứng. Có code không đồng nghĩa đạt nghiệm thu.
 - **Verification status:** xem [ma trận truy vết](REQUIREMENTS-TRACEABILITY.md), [testcase](TEST-CASES.md) và [RUN-20261030-MYSQL](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Pass chỉ áp dụng assertions và môi trường đã ghi trong bằng chứng.
 - SRS này ưu tiên khi có mâu thuẫn với tài liệu cũ. Bản DOCX dac-ta-yeu-cau-phan-mem-forme.docx là **bản xuất cũ**, không đồng bộ SRS 1.6; không chỉnh/tái xuất lần này.
@@ -30,7 +30,7 @@ Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy t�
 | Báo cáo/PDF | Observed | lib/sales-reports.ts, sales-report-api.ts, sales-report-pdf.ts; components/SalesReports.tsx | Node và Chromium có bằng chứng; chưa kiểm tra trực quan PDF nhiều trang |
 | Biểu đồ/bán chạy/cảnh báo | Observed | components/SalesReports.tsx, ReportCharts.tsx, StockAlerts.tsx; lib/stock-alerts.ts, stock-alert-api.ts | Node và Chromium có bằng chứng |
 | Nền dữ liệu MySQL | Observed | lib/database.ts; database/migrations; scripts/prepare-test-db.mjs; compose.yaml | Migration 4/4, fixture và toàn bộ suite MySQL đạt trong RUN-20261030-MYSQL |
-| Event | Not implemented | Chưa có route /admin/events, bảng sale_events hoặc pricing Event/expectedUnitPrice trong code khảo sát | Not covered; không dùng TC catalog/orders cũ cho Event |
+| Event | Observed | app/admin/events; app/api/admin/events; lib/sale-event*; migration 003; catalog/checkout pricing | Node/MySQL và Chromium Pass trong RUN-20261102-SALE-EVENTS và RUN-20261122-HARDENING |
 
 ## 1 Giới thiệu
 
@@ -51,7 +51,7 @@ Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy t�
 
 Các phân hệ thuộc phạm vi gồm tài khoản và phân quyền, danh mục bán hàng, giỏ theo tài khoản và phục hồi checkout, đặt hàng và vòng đời COD tối thiểu, quản lý kho có chống ghi đè cũ, tạo tài khoản, lịch sử, báo cáo bán hàng và PDF. Hệ thống có hai vai trò lưu trữ là CUSTOMER và ADMIN. Khách vãng lai là trạng thái chưa đăng nhập, không phải vai trò thứ ba trong cơ sở dữ liệu.
 
-Phạm vi bổ sung là Event giảm giá theo SPEC-sale-events.md ngày 15/10/2026. Phần Event đang ở trạng thái đặc tả để duyệt, chưa triển khai; các yêu cầu FR-EVT, ca sử dụng UC-15–18, tiêu chí AC-26–38 và thay đổi tích hợp được ghi trong tài liệu là yêu cầu của phần mở rộng này. Những yêu cầu hiện có về phân quyền, COD, tồn theo size, idempotency và báo cáo tiếp tục được giữ.
+Phạm vi bổ sung là Event giảm giá theo đặc tả ngày 15/10/2026. Phần Event đã được triển khai qua các yêu cầu FR-EVT, ca sử dụng UC-15–18, tiêu chí AC-26–38 và thay đổi tích hợp. Những yêu cầu hiện có về phân quyền, COD, tồn theo size, idempotency và báo cáo tiếp tục được giữ.
 
 Event không bao gồm voucher, cộng dồn giảm cho cùng sản phẩm, lịch lặp, giới hạn lượt dùng, giảm số tiền cố định hoặc phần trăm riêng theo màu/size. Không lưu giá gốc hay thông tin Event vào dòng đơn và không có báo cáo hiệu quả riêng theo Event trong phạm vi tối thiểu.
 
@@ -92,7 +92,7 @@ Luồng xử lý chính: giao diện → API route → bộ xử lý HTTP → d�
 | Thành phần | Yêu cầu hoặc cấu hình |
 | --- | --- |
 | Môi trường chạy | Node.js từ phiên bản 24 trở lên |
-| Framework | Next.js 16.4.0, App Router; phát triển và build dùng Webpack |
+| Framework | Next.js 16.4.6, App Router; phát triển và build dùng Webpack |
 | Giao diện | React và React DOM khai báo ^19.2.0; TypeScript ^5 |
 | Lưu trữ | MySQL 8.0.16+ qua `mysql2/promise`; pool, transaction và khóa dòng; `utf8mb4` |
 | Cấu hình database | `DATABASE_URL`; kiểm thử bắt buộc dùng `TEST_DATABASE_URL` tách biệt với hậu tố `_test`/`_dev` |
@@ -243,7 +243,7 @@ Phần Event mở rộng việc xác định giá bằng quy tắc dùng chung v
 
 ### 3.9 Event giảm giá
 
-Các yêu cầu dưới đây thuộc phần mở rộng chưa triển khai, theo SPEC-sale-events.md. Event phụ thuộc tài khoản, kho, catalog và đặt hàng; không hình thành hệ thống marketing độc lập.
+Các yêu cầu dưới đây thuộc phần mở rộng Event đã triển khai. Event phụ thuộc tài khoản, kho, catalog và đặt hàng; không hình thành hệ thống marketing độc lập.
 
 **FR-EVT-01 Quản trị Event.** ADMIN quản lý tại /admin/events và mục “Event giảm giá” trong menu. Danh sách phân trang 20 Event, sắp tạo mới trước; có trạng thái tải, lỗi, thử lại và rỗng. Cho phép tạo, sửa, bật, tắt và xóa. Tắt giữ cấu hình; xóa yêu cầu xác nhận tên, loại ảnh và liên kết Event nhưng không sửa kho, tồn hay đơn cũ.
 
@@ -546,7 +546,7 @@ Ví dụ Event: giá kho 200.000đ, giảm 25% thì giá thực bán 150.000đ. 
 
 ### UC-15 Tạo và sửa Event giảm giá
 
-**Tác nhân:** ADMIN. **Mục tiêu:** thiết lập chương trình theo sản phẩm và lịch. **Tiền điều kiện:** có phiên quản trị; thuộc phạm vi Event chưa triển khai. **Kích hoạt:** chọn thêm hoặc sửa tại /admin/events.
+**Tác nhân:** ADMIN. **Mục tiêu:** thiết lập chương trình theo sản phẩm và lịch. **Tiền điều kiện:** có phiên quản trị. **Kích hoạt:** chọn thêm hoặc sửa tại /admin/events.
 
 1. ADMIN nhập tên, giới thiệu, giờ bắt đầu và kết thúc theo Việt Nam, trạng thái bật.
 2. ADMIN tải banner hoặc giữ ảnh cũ khi sửa.
@@ -645,7 +645,7 @@ Một user có nhiều sessions và nhiều orders; user quản trị có thể 
 
 ### 6.4 Dữ liệu bổ sung cho Event
 
-Các bảng và trường trao đổi dưới đây là thiết kế đề xuất của phần Event, chưa có trong schema ứng dụng hiện tại.
+Các bảng và trường trao đổi dưới đây là schema và hợp đồng hiện hành của phần Event.
 
 | Bảng đề xuất | Trường và ràng buộc |
 | --- | --- |
@@ -677,7 +677,7 @@ Hai bảng đề xuất dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constra
 
 Header và menu dùng chung. Menu khách có Cửa hàng, Lịch sử mua hàng, Giỏ hàng, Đăng xuất; menu ADMIN có Báo cáo bán hàng, Thêm nhân viên, Kho hàng, Lịch sử mua hàng, Cửa hàng, Đăng xuất. Header Khám phá/Nữ/Nam đưa tới danh sách và áp dụng nhóm tương ứng. Menu đóng khi chuyển trang, bấm ngoài hoặc Escape, khóa cuộn nền và giữ vòng focus khi mở.
 
-Phần Event bổ sung /admin/events với danh sách, cấu hình, chọn sản phẩm và preview banner; menu ADMIN thêm “Event giảm giá”. SiteHeader và menu khách mobile thêm “Giảm giá”. Trang / hiển thị banner tĩnh và nhận sale=1, eventId theo FR-EVT-10–11; các đường dẫn này là thiết kế mở rộng, chưa phải trang hoặc bộ lọc đã hoạt động.
+Phần Event cung cấp /admin/events với danh sách, cấu hình, chọn sản phẩm và preview banner; menu ADMIN có “Event giảm giá”. SiteHeader và menu khách mobile có “Giảm giá”. Trang / hiển thị banner tĩnh và nhận sale=1, eventId theo FR-EVT-10–11.
 
 ### 7.2 Danh sách API
 
@@ -869,7 +869,7 @@ Kiểm tra giao diện cần trình duyệt thật cho chọn biến thể, gi�
 
 Các tệp kiểm tra hiện có tham chiếu theo nhóm: auth, catalog, inventory, orders, reports, `mysql-database`, `inventory-migrations` và `test-database` trong `project-support/tests/`. Quy trình chuẩn reset `forme_test` bằng `npm run db:test:reset`, chạy Node tuần tự bằng `npm test`, rồi `npm run typecheck`, `npm run build` và `npm run test:e2e`. Chưa có script lint.
 
-Phần Event cần thêm fixture và kiểm tra cho AC-26–38, chưa được coi là đã đạt. Dùng clock cố định hoặc truyền vào dịch vụ để kiểm tra biên startsAt/endsAt, không chờ thời gian thật. Kiểm tra giao dịch chồng lịch đồng thời, migration bảo toàn dữ liệu, tương thích caller cũ, giá kỳ vọng và replay sau hết Event. Trình duyệt cần thử điều hướng ưu đãi, banner, timer, mất mạng và xác nhận lại giá; lịch sử, báo cáo cùng PDF cần đối chiếu ví dụ giá sau giảm ở mục 4.5.
+Phần Event có fixture và kiểm tra tự động cho AC-26–38: clock truyền vào dịch vụ, biên startsAt/endsAt, giao dịch chồng lịch đồng thời, migration bảo toàn dữ liệu, tương thích caller cũ, giá kỳ vọng, replay, điều hướng banner/timer và xác nhận lại giá. Đối chiếu chi tiết tại RUN-20261102-SALE-EVENTS và ma trận truy vết.
 
 ## 10 Giới hạn và điều kiện vận hành
 
@@ -879,7 +879,7 @@ Phần Event cần thêm fixture và kiểm tra cho AC-26–38, chưa được c
 - Báo cáo ghi nhận theo thời điểm đặt, loại đơn đã hủy, vẫn gồm đơn chưa thu; không đồng nghĩa tiền đã thu. Giá vốn là quy ước60% giá bán snapshot.
 - Giỏ theo tài khoản thuộc trình duyệt; recovery thuộc phiên tab, chưa đồng bộ thiết bị và không bảo đảm sau đóng tab/xóa dữ liệu phiên.
 - Chỉ CUSTOMER/ADMIN; chưa có quyền nhân viên riêng, phục hồi mật khẩu hoặc quản lý vòng đời tài khoản.
-- Event chưa triển khai; các quy tắc Event, bao gồm Event rỗng, không được tính là chức năng đã hoàn tất.
+- Event đã triển khai; Event rỗng, giá hiệu lực, banner, lịch, quyền quản trị và xác nhận lại giá có kiểm thử Node/MySQL và Chromium.
 
 ### 10.2 Giới hạn kỹ thuật
 
@@ -901,7 +901,7 @@ Phần Event cần thêm fixture và kiểm tra cho AC-26–38, chưa được c
 | REF-07 | lib/auth*, lib/inventory*, lib/catalog*, lib/store-catalog.ts, lib/orders.ts, lib/order-* | Hành vi tài khoản, sản phẩm, kho, đặt đơn và lịch sử |
 | REF-08 | lib/sales-reports.ts; lib/sales-report-*; components/SalesReports.tsx | Công thức hiện hành, bộ lọc, quyền và PDF |
 | REF-09 | app, components, tests | Trang, điều hướng, giỏ, đặt hàng và bộ kiểm tra tương ứng |
-| REF-10 | SPEC-sale-events.md | Phạm vi bổ sung chưa triển khai: quản trị Event, lịch, ảnh, phần trăm theo sản phẩm, giá hiệu lực và checkout |
+| REF-10 | SPEC-sale-events.md | Nguồn thiết kế lịch sử cho quản trị Event, lịch, ảnh, phần trăm theo sản phẩm, giá hiệu lực và checkout đã triển khai |
 | REF-11 | database/migrations; compose.yaml; project-support/docs/test-database.md; docs/superpowers/specs/2026-10-29-mysql-cutover-design.md | Schema MySQL, môi trường local/test, quy tắc migration, seed/reset và quyết định cutover |
 
 Nền tài liệu 1.1 được giữ trong SRS 1.6, áp dụng cho ứng dụng FORME 0.1.0 và phạm vi Event đề xuất trong đồ án SE102. Thay đổi phương thức thanh toán, vai trò, vòng đời đơn, phí giao hàng, cơ chế ưu đãi, nền dữ liệu hoặc cách tính giá vốn cần được phản ánh vào các yêu cầu và ca kiểm tra liên quan.
@@ -932,7 +932,7 @@ Người dùng đã yêu cầu áp dụng các đề xuất và đã chọn bổ
 
 ### 12.3 Chốt trạng thái ngày 28/10/2026
 
-Kho có version/expectedVersion và gender; giỏ tách tài khoản và pending checkout theo sessionStorage; COD có API PATCH khách/quản trị và bảng order_lifecycle; báo cáo loại đơn hủy. Có code và test backend/helper cho các phần này, xem RUN02. Event tiếp tục Not implemented. Không có cam kết nghiệm thu toàn bộ hoặc SLA từ 81 ca Pass.
+Kho có version/expectedVersion và gender; giỏ tách tài khoản và pending checkout theo sessionStorage; COD có API PATCH khách/quản trị và bảng order_lifecycle; báo cáo loại đơn hủy. Event có migration, API quản trị/công khai, pricing catalog/checkout và UI. Xem RUN02, RUN-20261102-SALE-EVENTS và RUN-20261122-HARDENING; vẫn chưa có SLA tải lớn hoặc nghiệm thu production.
 
 Bảng order_lifecycle lưu order_id (PK/FK), status, paid_at, updated_at, updated_by, cancellation_note. Đơn cũ thiếu bản ghi được đọc như orderStatus=PENDING/paymentStatus=PENDING mà không backfill; không chỉnh snapshot. Cột orders.payment_status giữ PENDING để tương thích; DTO paymentStatus=PAID chỉ khi paid_at tồn tại, và database chỉ cho paid_at khi status=DELIVERED. Hủy ghi chú biến thể mất và không tự tái tạo.
 
@@ -942,4 +942,4 @@ Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_C
 
 Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua `mysql2/promise`; không duy trì hai backend song song và không thêm ORM. Schema được tạo bởi migration đánh số trong `database/migrations/`; local/test có thể chạy MySQL 8 bằng `compose.yaml`. Dữ liệu SQLite cũ không được nhập, đọc hoặc đồng bộ ngược; các file `.db` được giữ nguyên làm bản lưu lịch sử theo quyết định cutover.
 
-RUN-20261030-MYSQL ghi nhận fixture `forme_test`, 106/106 Node tests, 4/4 migration tests, typecheck, production build và 22/22 Playwright Chromium đều đạt. Kết quả này chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn, Firefox/WebKit hoặc an toàn của phiên bản Next.js đang có cảnh báo bảo mật.
+RUN-20261122-HARDENING ghi nhận fixture `forme_test`, 140/140 Node/MySQL tests, typecheck, production build và 29/29 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Kết quả chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn hoặc Firefox/WebKit.
