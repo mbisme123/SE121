@@ -16,9 +16,10 @@ Ngày chạy: 22/11/2026 (Asia/Ho_Chi_Minh)
 | `npx next --version` | Next.js v16.4.6 |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | `npm run typecheck` | Exit 0 |
-| `npm test` | 140 Pass; 0 Fail/Skipped/Cancelled/Todo |
+| `npm test` | 142 Pass; 0 Fail/Skipped/Cancelled/Todo |
 | `npm run build` | Exit 0; 24 route/page entries được tạo |
 | `npm run test:e2e -- --project=chromium` | 33 Pass; 0 Fail |
+| Backup safety + round-trip trên `forme_test` | 2 Pass; 0 Fail; 12 bảng được restore |
 
 Các ca mới Pass: TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 trong `project-support/e2e/admin-workflows.spec.ts`.
 
@@ -26,5 +27,7 @@ Các ca mới Pass: TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 tr
 
 - Node.js 24.15.0, npm 11.12.1, MySQL qua `TEST_DATABASE_URL` tách biệt.
 - Chromium được chạy với một worker sau `npm run db:test:reset` và `npm run test:app`.
-- Firefox, WebKit, tải lớn, backup/restore và production thật chưa thuộc baseline này.
+- Backup/restore logic đã diễn tập trên `forme_test`; backup/PITR của hạ tầng production thật chưa được cấu hình hay kiểm chứng.
+- Firefox, WebKit, tải lớn và production thật chưa thuộc baseline này.
 - Không lưu URL, tài khoản hoặc mật khẩu database trong bằng chứng.
+- Đánh giá chi tiết: [production-readiness.md](../../../production-readiness.md).

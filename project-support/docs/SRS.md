@@ -10,7 +10,7 @@ Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy t�
 
 **Cập nhật 22/11/2026:** runtime, script và kiểm thử dùng MySQL 8 qua `mysql2/promise`; schema được quản lý bằng migration SQL. Next.js đã nâng từ 16.4.3 lên 16.4.6 theo policy bảo mật chính thức. Cấu hình runtime dùng `DATABASE_URL`; kiểm thử phá dữ liệu bắt buộc dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test`. Lệnh kiểm chứng hiện hành: `npm run db:test:reset`, `npm test`, `npm run typecheck`, `npm run build`, `npm run test:e2e -- --project=chromium`.
 
-**Bằng chứng hiện hành:** [RUN-20261122-HARDENING](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md): Next.js 16.4.6, npm audit 0 advisory, 140/140 Node/MySQL tests Pass, TypeScript và production build exit 0, Playwright Chromium 33/33 Pass. Các luồng kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và xuất PDF đã được nghiệm thu trên Chromium. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
+**Bằng chứng hiện hành:** [RUN-20261122-HARDENING](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md): Next.js 16.4.6, npm audit 0 advisory, 142/142 Node/MySQL tests Pass, TypeScript và production build exit 0, Playwright Chromium 33/33 Pass. Các luồng kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và xuất PDF đã được nghiệm thu trên Chromium. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
 
 **Ưu tiên trạng thái:** RUN-20261122-HARDENING và RUN-20261102-SALE-EVENTS thay các nhận xét triển khai/kiểm thử cũ; RUN-20261030-MYSQL vẫn là bằng chứng chuyển nền dữ liệu, còn RUN01–RUN03 là lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
 
@@ -942,4 +942,4 @@ Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_C
 
 Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua `mysql2/promise`; không duy trì hai backend song song và không thêm ORM. Schema được tạo bởi migration đánh số trong `database/migrations/`; local/test có thể chạy MySQL 8 bằng `compose.yaml`. Dữ liệu SQLite cũ không được nhập, đọc hoặc đồng bộ ngược; các file `.db` được giữ nguyên làm bản lưu lịch sử theo quyết định cutover.
 
-RUN-20261122-HARDENING ghi nhận fixture `forme_test`, 140/140 Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Kết quả chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn hoặc Firefox/WebKit.
+RUN-20261122-HARDENING ghi nhận fixture `forme_test`, bộ Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Backup safety và vòng backup/restore 12 bảng đã Pass trên database thử. Kết quả chứng minh môi trường local/test; chưa chứng minh backup/PITR do hạ tầng production quản lý, tải lớn hoặc Firefox/WebKit.

@@ -27,6 +27,8 @@ Mở `http://localhost:3100`. Ứng dụng test luôn chuyển `TEST_DATABASE_UR
 
 `db:test:setup` và `db:test:reset` đều yêu cầu `TEST_DATABASE_URL` rõ ràng, từ chối fallback sang database phát triển, và từ chối khi hai URL trỏ tới cùng database. Reset xóa/seed fixture trong một transaction; nếu seed lỗi, transaction rollback giữ trạng thái trước đó. Không chạy reset khi ứng dụng test hoặc một suite khác đang dùng chung database.
 
+Để diễn tập backup/restore, chạy `npm run db:test:backup -- --output .tmp/backups/forme-test.json`, dừng ứng dụng test, rồi chạy `npm run db:test:restore -- --input .tmp/backups/forme-test.json`. Restore từ chối database không có hậu tố `_test`/`_dev`; chi tiết vận hành nằm trong [production-readiness.md](production-readiness.md).
+
 ## Tài khoản
 
 Tất cả dùng mật khẩu **12345678**, lưu dưới dạng băm scrypt và chỉ dành cho kiểm thử cục bộ.

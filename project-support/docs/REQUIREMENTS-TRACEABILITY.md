@@ -11,7 +11,7 @@ Cập nhật 22/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/The
 
 ## Kết quả hiện hành sau thay đổi
 
-**RUN-20261122-HARDENING:** Next.js 16.4.3 → 16.4.6 theo policy `security`; `npm audit --omit=dev` 0 advisory; 140/140 Node/MySQL tests Pass; TypeScript exit 0; production build exit 0; Playwright Chromium 33/33 Pass. Các ca TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 đã được nghiệm thu trên UI. [Bằng chứng](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
+**RUN-20261122-HARDENING:** Next.js 16.4.3 → 16.4.6 theo policy `security`; `npm audit --omit=dev` 0 advisory; 142/142 Node/MySQL tests Pass; TypeScript exit 0; production build exit 0; Playwright Chromium 33/33 Pass. Các ca TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 đã được nghiệm thu trên UI. [Bằng chứng](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
 
 **RUN-20261102-SALE-EVENTS (module Event giảm giá):** migration 001→003, Node/MySQL, TypeScript, production build và Playwright được chạy lại trên database `forme_test`. Mapping chi tiết FR-EVT/BR/AC/TC cùng giới hạn browser nằm trong [run summary](verification/2026-11-02/RUN-20261102-SALE-EVENTS/run-summary.md) và [source manifest](verification/2026-11-02/RUN-20261102-SALE-EVENTS/source-manifest.md).
 
@@ -61,7 +61,7 @@ Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions
 | FR-REP-10 / AC-51 | TC-077 | TC-251 Pass | Observed | Verified trên UI Chromium: số liệu fixture, biểu đồ, sản phẩm, cảnh báo và PDF |
 | FR-EVT-15 / AC-52 | sale event repository/catalog/admin UI tests | TC-252 Pass | Observed | Verified trong RUN-20261102-SALE-EVENTS |
 | FR-REP-05 / AC-53 | TC-045, TC-046, TC-048 | TC-253 Pass | Observed | Verified trên UI Chromium: doanh thu, phí giao, giá vốn/lợi nhuận và sản phẩm |
-| NFR-REL-01,03; NFR-OPS-01 / AC-54 | TC-084–091 | TC-084–091 Pass | Observed | Verified trong local/test MySQL; chưa kiểm backup/restore hoặc production |
+| NFR-REL-01,03; NFR-OPS-01 / AC-54 | TC-084–091; database backup tests | Backup safety + round-trip Pass | Observed | Verified local/test gồm backup/restore 12 bảng; production vẫn chưa chứng minh |
 
 ## Từng testcase tự động — kết quả hiện hành RUN02
 
