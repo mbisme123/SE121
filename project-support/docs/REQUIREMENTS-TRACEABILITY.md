@@ -11,7 +11,7 @@ Cập nhật 22/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/The
 
 ## Kết quả hiện hành sau thay đổi
 
-**RUN-20261122-HARDENING:** Next.js 16.4.3 → 16.4.6 theo policy `security`; `npm audit --omit=dev` 0 advisory; 140/140 Node/MySQL tests Pass; TypeScript exit 0; production build exit 0; Playwright Chromium 29/29 Pass. Đây là bằng chứng hồi quy hiện hành trước khi bổ sung các ca nghiệm thu quản trị/báo cáo. [Bằng chứng](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
+**RUN-20261122-HARDENING:** Next.js 16.4.3 → 16.4.6 theo policy `security`; `npm audit --omit=dev` 0 advisory; 140/140 Node/MySQL tests Pass; TypeScript exit 0; production build exit 0; Playwright Chromium 33/33 Pass. Các ca TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 đã được nghiệm thu trên UI. [Bằng chứng](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
 
 **RUN-20261102-SALE-EVENTS (module Event giảm giá):** migration 001→003, Node/MySQL, TypeScript, production build và Playwright được chạy lại trên database `forme_test`. Mapping chi tiết FR-EVT/BR/AC/TC cùng giới hạn browser nằm trong [run summary](verification/2026-11-02/RUN-20261102-SALE-EVENTS/run-summary.md) và [source manifest](verification/2026-11-02/RUN-20261102-SALE-EVENTS/source-manifest.md).
 
@@ -25,7 +25,7 @@ Các ma trận RUN01 nằm trong phụ lục lịch sử. Ma trận yêu cầu t
 
 ## Ma trận hiện hành — yêu cầu thay đổi sau baseline
 
-Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions của nó. TC-252 đã Pass trong RUN-20261102-SALE-EVENTS; các TC nghiệm thu TC-243–251 và TC-253 vẫn Not run. Với FR/AC khác, dùng các dòng truy vết nguồn trong phụ lục RUN01 và bằng chứng TC-001–062 chạy lại trong RUN02; không kế thừa nhãn “Verified (baseline)” như kết quả nghiệm thu hiện hành.
+Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions của nó. TC-252 đã Pass trong RUN-20261102-SALE-EVENTS; TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 đã Pass trong RUN-20261122-HARDENING. TC-245, TC-246 và TC-249 vẫn Not run. Với FR/AC khác, dùng các dòng truy vết nguồn trong phụ lục RUN01 và bằng chứng TC-001–062 chạy lại trong RUN02; không kế thừa nhãn “Verified (baseline)” như kết quả nghiệm thu hiện hành.
 
 ## Module Event - requirement → test → result
 
@@ -50,17 +50,17 @@ Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions
 
 | Yêu cầu hiện hành | TC tự động Pass RUN02 | TC nghiệm thu | Triển khai | Kiểm chứng yêu cầu còn thiếu |
 | --- | --- | --- | --- | --- |
-| FR-INV-09 / AC-43 | TC-070, TC-071, TC-073 | TC-243 Not run | Observed | Partial; cần UI/biên kho |
-| FR-CAT-05 / AC-44 | TC-072, TC-074 | TC-244 Not run | Observed | Partial; cần UI tìm/lọc |
+| FR-INV-09 / AC-43 | TC-070, TC-071, TC-073 | TC-243 Pass | Observed | Verified trên UI Chromium: thêm/sửa/xóa màu-size và ngưỡng tồn |
+| FR-CAT-05 / AC-44 | TC-072, TC-074 | TC-244 Pass | Observed | Verified trên UI Chromium: tìm không dấu và hiển thị kết quả |
 | FR-CART-04 / AC-45 | TC-063, TC-064, TC-068, TC-069 | TC-245 Not run | Observed | Partial; cần chuyển tài khoản trên browser |
 | FR-ORD-07 / AC-46 | TC-065, TC-066, TC-067, TC-081 | TC-246 Not run | Observed | Partial; cần reload/mất mạng trên browser |
-| FR-ORD-08 / AC-47 | TC-075, TC-076 | TC-247 Not run | Observed | Partial; cần UI và đơn cũ không có order_lifecycle |
-| FR-ORD-09 / AC-48 | TC-077, TC-078 | TC-248 Not run | Observed | Partial; cần UI/quyền/hủy theo trạng thái |
+| FR-ORD-08 / AC-47 | TC-075, TC-076 | TC-247 Pass | Observed | Verified trên UI Chromium: PENDING → CONFIRMED → SHIPPING → DELIVERED |
+| FR-ORD-09 / AC-48 | TC-077, TC-078 | TC-248 Pass | Observed | Verified trên UI Chromium: CUSTOMER hủy PENDING và không thu tiền |
 | FR-ORD-09 / AC-49 | TC-079, TC-080 | TC-249 Not run | Observed | Partial; cần dữ liệu biến thể mất và rollback ở luồng nghiệm thu |
-| FR-ORD-10 / AC-50 | TC-075, TC-076 | TC-250 Not run | Observed | Partial; cần UI xác nhận thu tiền |
-| FR-REP-10 / AC-51 | TC-077 | TC-251 Not run | Observed | Partial; cần đối chiếu JSON/PDF/top10 và lịch sử |
+| FR-ORD-10 / AC-50 | TC-075, TC-076 | TC-250 Pass | Observed | Verified trên UI Chromium: xác nhận thu COD sau khi giao |
+| FR-REP-10 / AC-51 | TC-077 | TC-251 Pass | Observed | Verified trên UI Chromium: số liệu fixture, biểu đồ, sản phẩm, cảnh báo và PDF |
 | FR-EVT-15 / AC-52 | sale event repository/catalog/admin UI tests | TC-252 Pass | Observed | Verified trong RUN-20261102-SALE-EVENTS |
-| FR-REP-05 / AC-53 | TC-045, TC-046, TC-048 | TC-253 Not run | Observed | Partial; cột UI đã có, cần browser đối chiếu với API |
+| FR-REP-05 / AC-53 | TC-045, TC-046, TC-048 | TC-253 Pass | Observed | Verified trên UI Chromium: doanh thu, phí giao, giá vốn/lợi nhuận và sản phẩm |
 | NFR-REL-01,03; NFR-OPS-01 / AC-54 | TC-084–091 | TC-084–091 Pass | Observed | Verified trong local/test MySQL; chưa kiểm backup/restore hoặc production |
 
 ## Từng testcase tự động — kết quả hiện hành RUN02

@@ -10,7 +10,7 @@ Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy t�
 
 **Cập nhật 22/11/2026:** runtime, script và kiểm thử dùng MySQL 8 qua `mysql2/promise`; schema được quản lý bằng migration SQL. Next.js đã nâng từ 16.4.3 lên 16.4.6 theo policy bảo mật chính thức. Cấu hình runtime dùng `DATABASE_URL`; kiểm thử phá dữ liệu bắt buộc dùng `TEST_DATABASE_URL` trỏ database riêng có hậu tố `_test`. Lệnh kiểm chứng hiện hành: `npm run db:test:reset`, `npm test`, `npm run typecheck`, `npm run build`, `npm run test:e2e -- --project=chromium`.
 
-**Bằng chứng hiện hành:** [RUN-20261122-HARDENING](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md): Next.js 16.4.6, npm audit 0 advisory, 140/140 Node/MySQL tests Pass, TypeScript và production build exit 0, Playwright Chromium 29/29 Pass. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
+**Bằng chứng hiện hành:** [RUN-20261122-HARDENING](verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md): Next.js 16.4.6, npm audit 0 advisory, 140/140 Node/MySQL tests Pass, TypeScript và production build exit 0, Playwright Chromium 33/33 Pass. Các luồng kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và xuất PDF đã được nghiệm thu trên Chromium. Firefox, WebKit, bố cục PDF trực quan và môi trường production chưa được kiểm chứng trong lần chạy này.
 
 **Ưu tiên trạng thái:** RUN-20261122-HARDENING và RUN-20261102-SALE-EVENTS thay các nhận xét triển khai/kiểm thử cũ; RUN-20261030-MYSQL vẫn là bằng chứng chuyển nền dữ liệu, còn RUN01–RUN03 là lịch sử. Các yêu cầu nghiệp vụ giữ ID và phạm vi đã thống nhất.
 
@@ -925,7 +925,7 @@ ID lịch sử HIS-AC-01–09 đối chiếu AC-16–18,24–25; REP-AC-01–08 
 
 ### 12.2 Khoảng cách quan sát được
 
-SPEC-sales-reports mục 2 yêu cầu bảng sản phẩm có giá vốn/lợi nhuận; FR-REP-05/DTO giữ quy tắc này. components/SalesReports.tsx đã có các cột tên/ID, số lượng, doanh thu, giá vốn quy ước và lợi nhuận ước tính. Quan sát code chưa thay kiểm tra browser: AC-53/TC-253 vẫn cần đối chiếu số hiển thị với API.
+SPEC-sales-reports mục 2 yêu cầu bảng sản phẩm có giá vốn/lợi nhuận; FR-REP-05/DTO giữ quy tắc này. components/SalesReports.tsx có các cột tên/ID, số lượng, doanh thu, giá vốn quy ước và lợi nhuận ước tính. AC-53/TC-253 đã Pass trên Chromium với fixture ngày 14/10/2026.
 
 Người dùng đã yêu cầu áp dụng các đề xuất và đã chọn bổ sung vòng đời COD tối thiểu. OD-01–06 chuyển thành yêu cầu thay đổi tại mục3.10/4.6; trạng thái triển khai/kiểm chứng tiếp tục tách biệt. Các chi tiết Event khác còn mang nhãn Proposed/Draft giữ nguyên. RUN-20261027-01 chỉ là baseline trước thay đổi, không chứng minh các yêu cầu mới.
 
@@ -942,4 +942,4 @@ Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_C
 
 Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua `mysql2/promise`; không duy trì hai backend song song và không thêm ORM. Schema được tạo bởi migration đánh số trong `database/migrations/`; local/test có thể chạy MySQL 8 bằng `compose.yaml`. Dữ liệu SQLite cũ không được nhập, đọc hoặc đồng bộ ngược; các file `.db` được giữ nguyên làm bản lưu lịch sử theo quyết định cutover.
 
-RUN-20261122-HARDENING ghi nhận fixture `forme_test`, 140/140 Node/MySQL tests, typecheck, production build và 29/29 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Kết quả chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn hoặc Firefox/WebKit.
+RUN-20261122-HARDENING ghi nhận fixture `forme_test`, 140/140 Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Kết quả chứng minh môi trường local/test được ghi trong bằng chứng; chưa chứng minh backup/restore production, tải lớn hoặc Firefox/WebKit.

@@ -6,7 +6,8 @@ Ngày chạy: 22/11/2026 (Asia/Ho_Chi_Minh)
 
 - Nâng cấp Next.js theo policy bảo mật chính thức từ 16.4.3 lên 16.4.6.
 - Kiểm tra hồi quy ứng dụng trên database thử `forme_test`.
-- Ghi nhận baseline trước khi bổ sung nghiệm thu UI quản trị/báo cáo và kiểm tra backup/restore.
+- Bổ sung nghiệm thu UI quản trị kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và PDF.
+- Ghi nhận baseline trước khi kiểm tra backup/restore và mức sẵn sàng production.
 
 ## Kết quả
 
@@ -17,7 +18,9 @@ Ngày chạy: 22/11/2026 (Asia/Ho_Chi_Minh)
 | `npm run typecheck` | Exit 0 |
 | `npm test` | 140 Pass; 0 Fail/Skipped/Cancelled/Todo |
 | `npm run build` | Exit 0; 24 route/page entries được tạo |
-| `npm run test:e2e -- --project=chromium` | 29 Pass; 0 Fail |
+| `npm run test:e2e -- --project=chromium` | 33 Pass; 0 Fail |
+
+Các ca mới Pass: TC-243, TC-244, TC-247, TC-248, TC-250, TC-251 và TC-253 trong `project-support/e2e/admin-workflows.spec.ts`.
 
 ## Môi trường và giới hạn
 
