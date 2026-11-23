@@ -6,6 +6,7 @@ import type { SalesSnapshot } from "./sales-reports.ts";
 import type { StockAlertPage } from "./stock-alerts.ts";
 import type { PoolConnection } from "mysql2/promise";
 import type { AdminSaleEvent, SaleEventInput, SaleEventPage } from "./sale-events.ts";
+import type { OrderPlacement, OrderPlacementContext } from "./payment.ts";
 
 export interface StockAlertReader { list(page: number): Promise<StockAlertPage>; }
 
@@ -20,7 +21,7 @@ export interface OrderHistoryReader {
 }
 
 export interface OrderRepository {
-  place(customerId: string, input: OrderInput): Promise<{ order: OrderReceipt; replayed: boolean }>;
+  place(customerId: string, input: OrderInput, context?: OrderPlacementContext): Promise<OrderPlacement>;
 }
 
 export type RegistrationInput = NonNullable<ReturnType<typeof parseRegistrationInput>>;

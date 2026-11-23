@@ -2,6 +2,7 @@ import type { PublicUser } from "./auth.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { inventorySizes } from "./inventory.ts";
 import type { PaymentMethod, PaymentStatus } from "./payment.ts";
+import type { OrderPlacementContext } from "./payment.ts";
 
 export type OrderLine = { productId: string; color: string; size: string; quantity: number; expectedUnitPrice?: number };
 export type OrderInput = {
@@ -58,10 +59,10 @@ export function parseOrderInput(value: unknown): OrderInput | null {
 
 export function createOrderService(repository: OrderRepository) {
   return {
-    async place(customer: PublicUser, value: unknown) {
+    async place(customer: PublicUser, value: unknown, context?: OrderPlacementContext) {
       if (customer.role !== "CUSTOMER") return null;
       const input = parseOrderInput(value);
-      return input?.paymentMethod === "CASH" ? repository.place(customer.id, input) : null;
+      return input ? repository.place(customer.id, input, context) : null;
     },
   };
 }

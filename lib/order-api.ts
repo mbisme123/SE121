@@ -3,6 +3,8 @@ import { authService } from "./auth-server.ts";
 import { orderService } from "./order-backend.ts";
 import { cookieValue, error, noStore, readJson, sameOrigin } from "./http.ts";
 import { OrderConflict, PriceChangedError } from "./orders.ts";
+import { getVnpayClientIp, loadVnpayConfig } from "./vnpay.ts";
+import type { OrderPlacementContext } from "./payment.ts";
 
 export async function placeOrder(request: Request) {
   if (!sameOrigin(request)) return error("FORBIDDEN", "Yêu cầu không hợp lệ.", 403);
@@ -14,9 +16,14 @@ export async function placeOrder(request: Request) {
     return error("CHECKOUT_ACCOUNT_CHANGED", "Tài khoản đã thay đổi. Vui lòng đăng nhập lại tài khoản đang xác nhận đơn.", 409);
   try {
     const input = await readJson(request, 20000);
-    if (input && typeof input === "object" && (input as Record<string, unknown>).paymentMethod === "VNPAY")
-      return error("PAYMENT_UNAVAILABLE", "Thanh toán VNPay hiện chưa khả dụng.", 503);
-    const result = await orderService.place(user, input);
+    let context: OrderPlacementContext | undefined;
+    if (input && typeof input === "object" && (input as Record<string, unknown>).paymentMethod === "VNPAY") {
+      let config;
+      try { config = loadVnpayConfig(process.env); } catch { config = null; }
+      if (!config || !process.env.PAYMENT_CRON_SECRET) return error("PAYMENT_UNAVAILABLE", "Thanh toán VNPay hiện chưa khả dụng.", 503);
+      context = { now: Date.now(), clientIp: getVnpayClientIp(request.headers, config.trustProxy), vnpay:config };
+    }
+    const result = await orderService.place(user, input, context);
     if (!result) return error("VALIDATION_ERROR", "Kiểm tra thông tin giao hàng, màu, size và số lượng (1–10 mỗi lựa chọn, tối đa 50 lựa chọn).", 422);
     return NextResponse.json({ ok: true, data: result }, { status: result.replayed ? 200 : 201, headers: noStore() });
   } catch (cause) {

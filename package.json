@@ -19,6 +19,8 @@
     "db:test:backup": "node --env-file-if-exists=.env.local scripts/backup-database.mjs --url-env TEST_DATABASE_URL",
     "db:test:restore": "node --env-file-if-exists=.env.local scripts/restore-database.mjs --url-env TEST_DATABASE_URL",
     "test:app": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs",
+    "payments:vnpay:reconcile": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/reconcile-vnpay-payments.mjs",
+    "payments:vnpay:release-review": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/release-vnpay-review.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test --test-concurrency=1 project-support/tests/*.test.mjs",
     "test:e2e": "playwright test --config project-support/playwright.config.ts"

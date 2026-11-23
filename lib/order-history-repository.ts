@@ -4,11 +4,12 @@ import { compareOrderLines, orderInteger } from "./orders.ts";
 import type { OrderHistoryReader } from "./backend-contracts.ts";
 import type { HistoryScope, OrderCustomer, OrderHistorySummary, OrderHistoryDetail } from "./order-history.ts";
 
-type SummaryRow = RowDataPacket & Omit<OrderHistorySummary, "customer" | "createdAt" | "itemQuantity" | "subtotal" | "shipping" | "total" | "paidAt"> & { createdAt: string; itemQuantity: string; subtotal: string; shipping: string; total: string; paidAt: string | null; customerId?: string; customerName?: string; customerEmail?: string };
+type SummaryRow = RowDataPacket & Omit<OrderHistorySummary, "customer" | "createdAt" | "itemQuantity" | "subtotal" | "shipping" | "total" | "paidAt" | "paymentExpiresAt"> & { createdAt: string; itemQuantity: string; subtotal: string; shipping: string; total: string; paidAt: string | null; paymentExpiresAt: string | null; customerId?: string; customerName?: string; customerEmail?: string };
 type DetailRow = SummaryRow & { recipientName: string; recipientPhone: string; recipientAddress: string };
 const summaryFields = `o.id, o.created_at AS createdAt, o.subtotal, o.shipping, o.total,
   o.payment_method AS paymentMethod, o.payment_status AS paymentStatus,
   coalesce(l.status, 'PENDING') AS orderStatus, o.paid_at AS paidAt, l.cancellation_note AS cancellationNote,
+  (SELECT expires_at FROM payment_attempts WHERE order_id = o.id) AS paymentExpiresAt,
   (SELECT coalesce(sum(quantity), 0) FROM order_items WHERE order_id = o.id) AS itemQuantity`;
 const customerFields = ", u.id AS customerId, u.full_name AS customerName, u.email AS customerEmail";
 
@@ -18,6 +19,7 @@ function summary(row: SummaryRow): OrderHistorySummary {
     subtotal: orderInteger(row.subtotal), shipping: orderInteger(row.shipping), total: orderInteger(row.total),
     paymentMethod: row.paymentMethod, paymentStatus: row.paymentStatus,
     orderStatus: row.orderStatus, paidAt: row.paidAt === null ? null : orderInteger(row.paidAt), cancellationNote: row.cancellationNote,
+    ...(row.paymentMethod === "VNPAY" ? {paymentExpiresAt: row.paymentExpiresAt === null ? null : orderInteger(row.paymentExpiresAt)} : {}),
     ...(row.customerId ? { customer: { id: row.customerId, fullName: row.customerName!, email: row.customerEmail! } } : {}),
   };
 }

@@ -3,7 +3,7 @@ import { cookieValue, error, sameOrigin } from "./http.ts";
 import { authService } from "./auth-server.ts";
 import { inventoryService, inventoryImages } from "./inventory-backend.ts";
 import { readInventorySubmission } from "./inventory-images.ts";
-import { InventoryChangedError } from "./inventory.ts";
+import { InventoryChangedError, InventoryReviewHoldError } from "./inventory.ts";
 
 async function authorize(request: Request) {
   if (request.method !== "GET" && !sameOrigin(request))
@@ -58,6 +58,7 @@ export async function updateInventory(request: Request, context: ItemContext) {
     if (!item) return error("NOT_FOUND", "Hàng không còn trong kho.", 404);
     return success({ item });
   } catch (cause) {
+    if (cause instanceof InventoryReviewHoldError) return error("INVENTORY_REVIEW_HOLD", cause.message, 409);
     if (cause instanceof InventoryChangedError) return error("INVENTORY_CHANGED", "Hàng đã thay đổi kể từ khi mở biểu mẫu. Vui lòng đóng và mở lại để chỉnh sửa dữ liệu mới nhất.", 409);
     return error("INVENTORY_FAILED", "Không thể cập nhật hàng lúc này.", 500);
   }
@@ -70,7 +71,8 @@ export async function deleteInventory(request: Request, context: ItemContext) {
   try {
     if (!await inventoryService.delete(id)) return error("NOT_FOUND", "Hàng không còn trong kho.", 404);
     return success({ id });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof InventoryReviewHoldError) return error("INVENTORY_REVIEW_HOLD", cause.message, 409);
     return error("INVENTORY_FAILED", "Không thể xóa hàng lúc này.", 500);
   }
 }

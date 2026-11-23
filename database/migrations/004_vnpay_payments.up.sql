@@ -2,6 +2,10 @@ SET @vnpay_migration_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.colum
 PREPARE vnpay_migration FROM @vnpay_migration_sql;
 EXECUTE vnpay_migration;
 DEALLOCATE PREPARE vnpay_migration;
+SET @vnpay_migration_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='inventory' AND column_name='payment_review_hold'), 'ALTER TABLE inventory ADD COLUMN payment_review_hold BOOLEAN NOT NULL DEFAULT FALSE', 'SELECT 1');
+PREPARE vnpay_migration FROM @vnpay_migration_sql;
+EXECUTE vnpay_migration;
+DEALLOCATE PREPARE vnpay_migration;
 SET @vnpay_migration_sql = IF(EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='orders' AND constraint_name='orders_chk_1'), 'ALTER TABLE orders DROP CHECK orders_chk_1', 'SELECT 1');
 PREPARE vnpay_migration FROM @vnpay_migration_sql;
 EXECUTE vnpay_migration;
@@ -56,3 +60,11 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
  UNIQUE KEY payment_attempts_order (order_id), UNIQUE KEY payment_attempts_txn_ref (txn_ref),
  UNIQUE KEY payment_attempts_provider_transaction (provider, transaction_no), KEY payment_attempts_due (status, expires_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+SET @vnpay_migration_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='payment_attempts' AND column_name='review_resolved_at'), 'ALTER TABLE payment_attempts ADD COLUMN review_resolved_at BIGINT UNSIGNED NULL, ADD COLUMN review_transaction_no VARCHAR(32) NULL', 'SELECT 1');
+PREPARE vnpay_migration FROM @vnpay_migration_sql;
+EXECUTE vnpay_migration;
+DEALLOCATE PREPARE vnpay_migration;
+SET @vnpay_migration_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='payment_attempts' AND column_name='review_resolved_by'), 'ALTER TABLE payment_attempts ADD COLUMN review_resolved_by VARCHAR(64) NULL, ADD COLUMN review_resolution_ref VARCHAR(100) NULL', 'SELECT 1');
+PREPARE vnpay_migration FROM @vnpay_migration_sql;
+EXECUTE vnpay_migration;
+DEALLOCATE PREPARE vnpay_migration;

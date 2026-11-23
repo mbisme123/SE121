@@ -37,6 +37,14 @@ test('callback requires a valid signature, unique fields, matching merchant and 
   assert.throws(() => verifyVnpayCallback(config, signed({ ...entries, vnp_Amount: '1.5' })));
 });
 
+test('callback accepts a fixed UTF-8 canonical HMAC-SHA512 vector', () => {
+  const canonical='vnp_Amount=61000000&vnp_OrderInfo=Thanh+to%C3%A1n+%C3%A1o&vnp_ResponseCode=00&vnp_TmnCode=TEST1234&vnp_TransactionNo=12345&vnp_TransactionStatus=00&vnp_TxnRef=20261122abcdef';
+  const digest='8d6c47ed3c50a857c0396886a75c3c4e72be20d5995508d053fcb704a43bfdc1ee3e0b4e6b1270b196616a3c87a36fe98dc187c6f7104aa10096c883c2973c07';
+  const result=verifyVnpayCallback(config,new URLSearchParams(`${canonical}&vnp_SecureHash=${digest}`));
+  assert.equal(result.txnRef,'20261122abcdef');
+  assert.equal(result.amount,610000);
+});
+
 test('configuration is absent when unset and rejects partial or non-sandbox configuration', () => {
   assert.equal(loadVnpayConfig({}), null);
   assert.throws(() => loadVnpayConfig({ VNPAY_TMN_CODE: 'TEST' }));
@@ -85,4 +93,53 @@ test('successful callback must identify a numeric VNPay transaction', () => {
     assert.throws(() => verifyVnpayCallback(config, signed(callback)));
   }
   assert.equal(verifyVnpayCallback(config, signed({ ...entries, vnp_TransactionNo: '12345' })).transactionNo, '12345');
+});
+
+test('callback fields must fit the persisted normalized contract', () => {
+  const entries={vnp_TmnCode:config.tmnCode,vnp_TxnRef:input.txnRef,vnp_Amount:'61000000',vnp_ResponseCode:'00',vnp_TransactionStatus:'00',vnp_TransactionNo:'12345'};
+  for (const bad of [{vnp_BankCode:'x'.repeat(33)},{vnp_CardType:'x'.repeat(33)},{vnp_PayDate:'invalid'}])
+    assert.throws(()=>verifyVnpayCallback(config,signed({...entries,...bad})));
+});
+
+test('QueryDR gateway expires only verified matching final failures', async () => {
+  const { createVnpayGateway } = await import('../../lib/payment-gateway.ts');
+  const fields = ['vnp_ResponseId','vnp_Command','vnp_ResponseCode','vnp_Message','vnp_TmnCode','vnp_TxnRef','vnp_Amount','vnp_BankCode','vnp_PayDate','vnp_TransactionNo','vnp_TransactionType','vnp_TransactionStatus','vnp_OrderInfo','vnp_PromotionCode','vnp_PromotionAmount'];
+  const signedResponse = (overrides={}) => {
+    const result = {vnp_ResponseId:'1',vnp_Command:'querydr',vnp_ResponseCode:'00',vnp_Message:'ok',vnp_TmnCode:config.tmnCode,vnp_TxnRef:input.txnRef,vnp_Amount:'61000000',vnp_BankCode:'',vnp_PayDate:'',vnp_TransactionNo:'',vnp_TransactionType:'01',vnp_TransactionStatus:'02',vnp_OrderInfo:'query',vnp_PromotionCode:'',vnp_PromotionAmount:'',...overrides};
+    result.vnp_SecureHash=createHmac('sha512',config.hashSecret).update(fields.map(key=>result[key]??'').join('|')).digest('hex');
+    return result;
+  };
+  const resultFor = async response => createVnpayGateway(config, async()=>Response.json(response)).query({txnRef:input.txnRef,createdAt,amount:input.amount});
+  assert.equal((await resultFor(signedResponse())).kind,'EXPIRED');
+  assert.equal((await resultFor(signedResponse({vnp_TransactionStatus:'00'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_TransactionStatus:'01'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_TransactionStatus:'04'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_TransactionStatus:'07'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_ResponseCode:'91'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_TxnRef:'another'}))).kind,'REVIEW');
+  assert.equal((await resultFor(signedResponse({vnp_Amount:'100'}))).kind,'REVIEW');
+  assert.equal((await resultFor({...signedResponse(),vnp_SecureHash:'0'.repeat(128)})).kind,'REVIEW');
+});
+
+test('reconciliation endpoint rejects missing or incorrect bearer secrets', async () => {
+  const { reconcilePaymentsPOST } = await import('../../lib/payment-api.ts');
+  const original=process.env.PAYMENT_CRON_SECRET;
+  process.env.PAYMENT_CRON_SECRET='test-cron-secret';
+  try {
+    for (const authorization of ['', 'Bearer wrong']) {
+      const response=await reconcilePaymentsPOST(new Request('http://local.test/api/internal/payments/reconcile',{method:'POST',headers:{authorization}}));
+      assert.equal(response.status,401);
+    }
+  } finally { if (original===undefined) delete process.env.PAYMENT_CRON_SECRET; else process.env.PAYMENT_CRON_SECRET=original; }
+});
+
+test('IPN reports a retryable server error when gateway configuration is unavailable', async () => {
+  const {vnpayIpnGET}=await import('../../lib/payment-api.ts');
+  const keys=['VNPAY_TMN_CODE','VNPAY_HASH_SECRET','VNPAY_PAYMENT_URL','VNPAY_RETURN_URL','VNPAY_SERVER_IP'];
+  const saved=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+  try {
+    for (const key of keys) delete process.env[key];
+    const result=await (await vnpayIpnGET(new Request('http://local.test/api/payments/vnpay/ipn'))).json();
+    assert.equal(result.RspCode,'99');
+  } finally { for (const key of keys) if (saved[key]===undefined) delete process.env[key]; else process.env[key]=saved[key]; }
 });

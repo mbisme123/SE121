@@ -2,6 +2,9 @@ export const inventoryCategories = ["Quần", "Áo", "Áo thun", "Áo sơ mi", "
 export const inventorySizes = ["S", "M", "L", "XL"] as const;
 export const inventoryGenders = ["Nam", "Nữ", "Unisex"] as const;
 export class InventoryChangedError extends Error {}
+export class InventoryReviewHoldError extends Error {
+  constructor() { super("Sản phẩm đang được giữ để đối soát thanh toán."); }
+}
 export type InventorySizeStock = { size: (typeof inventorySizes)[number]; quantity: number; warningQuantity: number };
 
 export function parseInventorySizes(value: unknown): InventorySizeStock[] | null {

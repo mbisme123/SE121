@@ -1,6 +1,6 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 if (!process.env.TEST_DATABASE_URL) throw new Error("TEST_DATABASE_URL is required");
 if (!new URL(process.env.TEST_DATABASE_URL).pathname.endsWith("_test")) throw new Error("Tests require a dedicated _test database");
@@ -21,6 +21,7 @@ async function row(sql, ...values) { const [rows] = await db.execute(sql, values
 const prefix = "taskfive-orders-";
 async function clean() {
   await db.execute("DELETE FROM sale_events WHERE id LIKE ?", [prefix + "%"]);
+  await db.execute("DELETE FROM payment_attempts WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_lifecycle WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?)", [prefix + "%"]);
@@ -377,4 +378,277 @@ test('order input accepts VNPay without weakening existing payment validation', 
   const vnpay = parseOrderInput(body([line('parser')], { paymentMethod: 'VNPAY' }));
   assert.equal(vnpay?.paymentMethod, 'VNPAY');
   assert.equal(parseOrderInput(body([line('parser')], { paymentMethod: 'OTHER' })), null);
+});
+
+test('configured sandbox checkout returns a replayable payment redirect', async () => {
+  await fixture('vnpay-api');
+  const env = {VNPAY_TMN_CODE:'TEST1234', VNPAY_HASH_SECRET:'test-only-secret', VNPAY_PAYMENT_URL:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', VNPAY_RETURN_URL:'https://example.test/payment/vnpay/return', VNPAY_SERVER_IP:'127.0.0.1', PAYMENT_CRON_SECRET:'test-cron-secret'};
+  const previous = Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
+  Object.assign(process.env,env);
+  try {
+    const input=body([line('vnpay-api')],{paymentMethod:'VNPAY'});
+    const first=await placeOrder(request(input));
+    assert.equal(first.status,201);
+    const result=(await first.json()).data;
+    assert.equal(result.order.paymentMethod,'VNPAY');
+    assert.equal(new URL(result.payment.paymentUrl).origin,'https://sandbox.vnpayment.vn');
+    const replay=await placeOrder(request(input));
+    assert.equal(replay.status,200);
+    assert.deepEqual((await replay.json()).data.payment,result.payment);
+    assert.equal(await stock('vnpay-api-black'),7);
+  } finally { for (const key of Object.keys(env)) if (previous[key] === undefined) delete process.env[key]; else process.env[key]=previous[key]; }
+});
+
+test('VNPay placement holds stock once and replays the exact stored payment URL', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  await fixture('vnpay-atomic');
+  const input = parseOrderInput(body([line('vnpay-atomic')], {paymentMethod:'VNPAY'}));
+  const now = Date.parse('2026-11-22T05:34:56Z');
+  const vnpay = {tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const first = await orderRepository.place(customer.id, input, {now,clientIp:'127.0.0.1',vnpay});
+  assert.equal(first.order.paymentMethod, 'VNPAY');
+  assert.equal(first.order.total, 279000);
+  assert.equal(new URL(first.payment.paymentUrl).searchParams.get('vnp_Amount'), '27900000');
+  assert.equal(first.payment.expiresAt, now + 900000);
+  const history = await orderHistoryReader.detail({role:'CUSTOMER',customerId:customer.id},first.order.id);
+  assert.equal(history.paymentExpiresAt, now + 900000);
+  assert.equal(await stock('vnpay-atomic-black'), 7);
+  const second = await orderRepository.place(customer.id, input, {now:now+10000,clientIp:'127.0.0.2',vnpay});
+  assert.equal(second.replayed, true);
+  assert.deepEqual(second.payment, first.payment);
+  assert.equal(await stock('vnpay-atomic-black'), 7);
+  await assert.rejects(orderRepository.place(customer.id, {...input,address:'Địa chỉ khác'}, {now,clientIp:'127.0.0.1',vnpay}), {code:'IDEMPOTENCY_CONFLICT'});
+  await db.execute("UPDATE orders SET payment_status='EXPIRED' WHERE id=?", [first.order.id]);
+  await db.execute("UPDATE payment_attempts SET status='EXPIRED' WHERE order_id=?", [first.order.id]);
+  const expired = await orderRepository.place(customer.id, input, {now:now+900000,clientIp:'127.0.0.1',vnpay});
+  assert.equal(expired.order.paymentStatus, 'EXPIRED');
+  assert.equal(expired.payment, undefined);
+  assert.equal(await stock('vnpay-atomic-black'), 7);
+  await fixture('vnpay-rollback');
+  const badInput = parseOrderInput(body([line('vnpay-rollback')], {paymentMethod:'VNPAY'}));
+  const countBefore = await orders();
+  await assert.rejects(orderRepository.place(customer.id, badInput, {now,clientIp:'not-an-ip',vnpay}));
+  assert.equal(await orders(), countBefore);
+  assert.equal(await stock('vnpay-rollback-black'), 8);
+});
+
+test('VNPay IPN pays atomically and is idempotent; a late success requires review', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { paymentRepository } = await import('../../lib/payment-repository.ts');
+  await fixture('vnpay-ipn');
+  const now = Date.parse('2026-11-22T05:34:56Z');
+  const vnpay = {tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const input = parseOrderInput(body([line('vnpay-ipn')], {paymentMethod:'VNPAY'}));
+  const placed = await orderRepository.place(customer.id, input, {now,clientIp:'127.0.0.1',vnpay});
+  const callback = {txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'12345',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'};
+  assert.equal(await paymentRepository.applyIpn(callback, now + 1000), '00');
+  assert.equal(await paymentRepository.applyIpn(callback, now + 2000), '00');
+  const saved = await row('SELECT payment_status, paid_at FROM orders WHERE id=?', placed.order.id);
+  assert.equal(saved.payment_status,'PAID');
+  assert.equal(saved.paid_at, String(now + 1000));
+  assert.equal(await paymentRepository.applyIpn({...callback, transactionNo:'99999'}, now + 3000), '02');
+  await fixture('vnpay-duplicate-txn');
+  const duplicate = await orderRepository.place(customer.id, parseOrderInput(body([line('vnpay-duplicate-txn')], {paymentMethod:'VNPAY'})), {now,clientIp:'127.0.0.1',vnpay});
+  assert.equal(await paymentRepository.applyIpn({...callback, txnRef:duplicate.payment.txnRef}, now + 3000), '02');
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',duplicate.order.id)).payment_status,'PENDING');
+  await fixture('vnpay-late');
+  const late = await orderRepository.place(customer.id, parseOrderInput(body([line('vnpay-late')], {paymentMethod:'VNPAY'})), {now,clientIp:'127.0.0.1',vnpay});
+  await db.execute("UPDATE orders SET payment_status='EXPIRED' WHERE id=?", [late.order.id]);
+  await db.execute("UPDATE payment_attempts SET status='EXPIRED' WHERE order_id=?", [late.order.id]);
+  await db.execute("UPDATE order_lifecycle SET status='CANCELLED' WHERE order_id=?", [late.order.id]);
+  assert.equal(await paymentRepository.applyIpn({...callback,txnRef:late.payment.txnRef,transactionNo:'67890'}, now+3000), '02');
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',late.order.id)).payment_status,'REVIEW_REQUIRED');
+});
+
+test('public IPN verifies signed callbacks and does not require a customer session', async () => {
+  const { vnpayIpnGET } = await import('../../lib/payment-api.ts');
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  await fixture('vnpay-ipn-http');
+  const env = {VNPAY_TMN_CODE:'TEST1234', VNPAY_HASH_SECRET:'test-only-secret', VNPAY_PAYMENT_URL:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', VNPAY_RETURN_URL:'https://example.test/payment/vnpay/return', VNPAY_SERVER_IP:'127.0.0.1'};
+  const previous = Object.fromEntries(Object.keys(env).map(k => [k,process.env[k]]));
+  Object.assign(process.env,env);
+  try {
+    const now=Date.now(), vnpay={tmnCode:env.VNPAY_TMN_CODE,hashSecret:env.VNPAY_HASH_SECRET,paymentUrl:env.VNPAY_PAYMENT_URL,returnUrl:env.VNPAY_RETURN_URL,queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:env.VNPAY_SERVER_IP,trustProxy:false};
+    const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-ipn-http')],{paymentMethod:'VNPAY'})),{now,clientIp:'127.0.0.1',vnpay});
+    const params = new URLSearchParams({vnp_Amount:String(placed.order.total*100),vnp_ResponseCode:'00',vnp_TmnCode:env.VNPAY_TMN_CODE,vnp_TransactionNo:'34567',vnp_TransactionStatus:'00',vnp_TxnRef:placed.payment.txnRef});
+    const data=[...params].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>`${encodeURIComponent(k)}=${encodeURIComponent(v).replace(/%20/g,'+')}`).join('&');
+    params.set('vnp_SecureHash',createHmac('sha512',env.VNPAY_HASH_SECRET).update(data).digest('hex'));
+    const invalid=new URLSearchParams(params); invalid.set('vnp_SecureHash','0'.repeat(128));
+    assert.equal((await (await vnpayIpnGET(new Request(`http://local.test/api/payments/vnpay/ipn?${invalid}`))).json()).RspCode,'97');
+    assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'PENDING');
+    const response=await vnpayIpnGET(new Request(`http://local.test/api/payments/vnpay/ipn?${params}`));
+    assert.equal((await response.json()).RspCode,'00');
+    assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'PAID');
+  } finally { for (const key of Object.keys(env)) if (previous[key] === undefined) delete process.env[key]; else process.env[key]=previous[key]; }
+});
+
+test('payment status is private and does not disclose another customer transaction', async () => {
+  const { paymentStatusGET } = await import('../../lib/payment-api.ts');
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  await fixture('vnpay-owned');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-owned')],{paymentMethod:'VNPAY'})),{now,clientIp:'127.0.0.1',vnpay});
+  const url=`http://local.test/api/payments/vnpay/status?txnRef=${placed.payment.txnRef}`;
+  assert.equal((await paymentStatusGET(new Request(url))).status,401);
+  assert.equal((await paymentStatusGET(new Request(url,{headers:{Cookie:await cookie(other.id)}}))).status,404);
+  const response=await paymentStatusGET(new Request(url,{headers:{Cookie:customerCookie}}));
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  const payload=await response.json();
+  assert.equal(payload.data.orderId,placed.order.id);
+  assert.equal(payload.data.paymentStatus,'PENDING');
+  assert.equal(JSON.stringify(payload).includes(placed.payment.paymentUrl),false);
+});
+
+test('reconciliation restores stock once only for a definite failure and keeps uncertain stock', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-expiry'); await fixture('vnpay-uncertain');
+  const now=Date.now(), start=now-1000000, vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const make=async id=>orderRepository.place(customer.id,parseOrderInput(body([line(id)],{paymentMethod:'VNPAY'})),{now:start,clientIp:'127.0.0.1',vnpay});
+  const expired=await make('vnpay-expiry'), uncertain=await make('vnpay-uncertain');
+  const gateway={query:async attempt=>attempt.txnRef===expired.payment.txnRef ? {kind:'EXPIRED'} : {kind:'REVIEW'}};
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway});
+  await reconcileDuePayments({now:now+1000,limit:100,leaseMs:60000,gateway});
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',expired.order.id)).payment_status,'EXPIRED');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id=?',expired.order.id)).status,'CANCELLED');
+  assert.equal(await stock('vnpay-expiry-black'),8);
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',uncertain.order.id)).payment_status,'REVIEW_REQUIRED');
+  assert.equal(await stock('vnpay-uncertain-black'),7);
+});
+
+test('a stale reconciliation lease cannot override a newer uncertain result', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-lease');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-lease')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  let release, claimed, releaseSecond, claimedSecond;
+  const entered=new Promise(resolve=>claimed=resolve), wait=new Promise(resolve=>release=resolve);
+  const enteredSecond=new Promise(resolve=>claimedSecond=resolve), waitSecond=new Promise(resolve=>releaseSecond=resolve);
+  const first=reconcileDuePayments({now,limit:100,leaseMs:1000,gateway:{query:async()=>{claimed();await wait;return {kind:'EXPIRED'};}}});
+  await entered;
+  const second=reconcileDuePayments({now:now+1001,limit:100,leaseMs:1000,gateway:{query:async()=>{claimedSecond();await waitSecond;return {kind:'REVIEW'};}}});
+  await enteredSecond;
+  release(); await first;
+  releaseSecond(); await second;
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'REVIEW_REQUIRED');
+  assert.equal(await stock('vnpay-lease-black'),7);
+});
+
+test('IPN wins while reconciliation is waiting and stock is not restored', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { paymentRepository } = await import('../../lib/payment-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-race');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-race')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  let release, claimed; const entered=new Promise(resolve=>claimed=resolve), wait=new Promise(resolve=>release=resolve);
+  const work=reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>{claimed();await wait;return {kind:'EXPIRED'};}}});
+  await entered;
+  const result=await paymentRepository.applyIpn({txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'456789',bankCode:null,cardType:null,payDate:null},now);
+  assert.equal(result,'00');
+  release(); const summary=await work;
+  assert.equal(summary.paid,1);
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'PAID');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id=?',placed.order.id)).status,'PENDING');
+  assert.equal(await stock('vnpay-race-black'),7);
+});
+
+test('stock restoration error rolls back and moves payment to review', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-overflow');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-overflow')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  await db.execute('UPDATE inventory SET quantity=1000000 WHERE id=?',[prefix+'vnpay-overflow']);
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'REVIEW_REQUIRED');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id=?',placed.order.id)).status,'PENDING');
+  assert.equal(await stock('vnpay-overflow-black'),7);
+});
+
+test('late successful IPN after actual expiry quarantines the affected product from further checkout', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { paymentRepository } = await import('../../lib/payment-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-late-hold');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-late-hold')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
+  assert.equal(await stock('vnpay-late-hold-black'),8);
+  assert.equal(await paymentRepository.applyIpn({txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'789123',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'},now+1),'02');
+  const saved=await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id);
+  assert.equal(saved.payment_status,'REVIEW_REQUIRED');
+  assert.equal((await row('SELECT transaction_no FROM payment_attempts WHERE order_id=?',placed.order.id)).transaction_no,'789123');
+  const { catalogReader } = await import('../../lib/inventory-repository.ts');
+  assert.equal((await catalogReader.published()).some(item=>item.id===prefix+'vnpay-late-hold'),false);
+  await assert.rejects(inventoryWriter.delete(prefix+'vnpay-late-hold'), /đang được giữ để đối soát/);
+  const next=await placeOrder(request(body([line('vnpay-late-hold')])));
+  assert.equal(next.status,409);
+  assert.equal(await stock('vnpay-late-hold-black'),8);
+  const { releaseReviewedStock } = await import('../../lib/payment-review.ts');
+  assert.equal(await releaseReviewedStock(placed.payment.txnRef,now+2,'operator1','ticket1'),true);
+  const review = await row('SELECT review_resolved_by,review_resolution_ref FROM payment_attempts WHERE order_id=?',placed.order.id);
+  assert.equal(review.review_resolved_by,'operator1');
+  assert.equal(review.review_resolution_ref,'ticket1');
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-late-hold')).payment_review_hold,0);
+  assert.equal((await catalogReader.published()).some(item=>item.id===prefix+'vnpay-late-hold'),true);
+  assert.equal(await paymentRepository.applyIpn({txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'789123',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'},now+3),'02');
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-late-hold')).payment_review_hold,0);
+});
+
+test('late IPN with reused provider transaction still quarantines and records the conflict', async () => {
+  const { orderRepository } = await import('../../lib/order-repository.ts');
+  const { paymentRepository } = await import('../../lib/payment-repository.ts');
+  const { reconcileDuePayments } = await import('../../lib/payment-reconcile.ts');
+  await fixture('vnpay-conflict-paid'); await fixture('vnpay-conflict-expired');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const make=async (id,at)=>orderRepository.place(customer.id,parseOrderInput(body([line(id)],{paymentMethod:'VNPAY'})),{now:at,clientIp:'127.0.0.1',vnpay});
+  const paid=await make('vnpay-conflict-paid',now), late=await make('vnpay-conflict-expired',now-1000000);
+  const callback={amount:paid.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'77777',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'};
+  assert.equal(await paymentRepository.applyIpn({...callback,txnRef:paid.payment.txnRef},now),'00');
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
+  assert.equal(await paymentRepository.applyIpn({...callback,txnRef:late.payment.txnRef},now+1),'02');
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',late.order.id)).payment_status,'REVIEW_REQUIRED');
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-conflict-expired')).payment_review_hold,1);
+});
+
+test('stock remains quarantined until every late-payment incident for the product is resolved', async () => {
+  const { orderRepository }=await import('../../lib/order-repository.ts');
+  const { paymentRepository }=await import('../../lib/payment-repository.ts');
+  const { reconcileDuePayments }=await import('../../lib/payment-reconcile.ts');
+  const { releaseReviewedStock }=await import('../../lib/payment-review.ts');
+  await fixture('vnpay-two-incidents');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const make=()=>orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-two-incidents')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  const first=await make(),second=await make();
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
+  const callback={amount:first.order.total,responseCode:'00',transactionStatus:'00',bankCode:null,cardType:null,payDate:null};
+  await paymentRepository.applyIpn({...callback,txnRef:first.payment.txnRef,transactionNo:'987001'},now+1);
+  await paymentRepository.applyIpn({...callback,txnRef:second.payment.txnRef,transactionNo:'987002'},now+1);
+  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1'),true);
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,1);
+  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+3,'operator1','ticket1'),true);
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,1);
+  assert.equal(await releaseReviewedStock(second.payment.txnRef,now+4,'operator1','ticket2'),true);
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,0);
+});
+
+test('concurrent release and a new late IPN keep product blocked for the unresolved incident', async () => {
+  const { orderRepository }=await import('../../lib/order-repository.ts');
+  const { paymentRepository }=await import('../../lib/payment-repository.ts');
+  const { reconcileDuePayments }=await import('../../lib/payment-reconcile.ts');
+  const { releaseReviewedStock }=await import('../../lib/payment-review.ts');
+  await fixture('vnpay-review-race');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const make=()=>orderRepository.place(customer.id,parseOrderInput(body([line('vnpay-review-race')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  const first=await make(),second=await make();
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
+  const callback={amount:first.order.total,responseCode:'00',transactionStatus:'00',bankCode:null,cardType:null,payDate:null};
+  await paymentRepository.applyIpn({...callback,txnRef:first.payment.txnRef,transactionNo:'876001'},now+1);
+  const [released,ipn]=await Promise.all([releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1'),paymentRepository.applyIpn({...callback,txnRef:second.payment.txnRef,transactionNo:'876002'},now+2)]);
+  assert.equal(released,true); assert.equal(ipn,'02');
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',second.order.id)).payment_status,'REVIEW_REQUIRED');
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-review-race')).payment_review_hold,1);
 });

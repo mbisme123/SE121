@@ -1,6 +1,6 @@
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { getPool, withTransaction } from "./database.ts";
-import { InventoryChangedError, normalizeInventorySearch, type InventoryColor, type InventoryItem, type StoredInventoryColor, type InventorySizeStock } from "./inventory.ts";
+import { InventoryChangedError, InventoryReviewHoldError, normalizeInventorySearch, type InventoryColor, type InventoryItem, type StoredInventoryColor, type InventorySizeStock } from "./inventory.ts";
 import type { InventoryReader, InventoryWriter, InventoryColorReader, InventoryCatalogReader, ImageReader } from "./backend-contracts.ts";
 
 type Database = Pool | PoolConnection;
@@ -69,9 +69,10 @@ export const inventoryWriter: InventoryWriter = {
   },
   async update(id, { input, colors, expectedVersion }) {
     return withTransaction(async db => {
-      const [rows] = await db.execute<ItemRow[]>("SELECT version, quantity, gender FROM inventory WHERE id = ? FOR UPDATE", [id]);
+      const [rows] = await db.execute<(ItemRow & {paymentReviewHold:number})[]>("SELECT version, quantity, gender, payment_review_hold AS paymentReviewHold FROM inventory WHERE id = ? FOR UPDATE", [id]);
       const current = rows[0];
       if (!current) return null;
+      if (current.paymentReviewHold) throw new InventoryReviewHoldError();
       const version = inventoryInteger(current.version);
       if ((expectedVersion !== undefined && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || expectedVersion !== version)) || (colors !== undefined && expectedVersion === undefined)) throw new InventoryChangedError();
       // Legacy metadata-only callers cannot replace stock without a revision.
@@ -87,8 +88,12 @@ export const inventoryWriter: InventoryWriter = {
     });
   },
   async delete(id) {
-    const [result] = await getPool().execute<ResultSetHeader>("DELETE FROM inventory WHERE id = ?", [id]);
-    return result.affectedRows > 0;
+    return withTransaction(async db => {
+      const [rows] = await db.execute<(RowDataPacket & {paymentReviewHold:number})[]>("SELECT payment_review_hold AS paymentReviewHold FROM inventory WHERE id=? FOR UPDATE", [id]);
+      if (rows[0]?.paymentReviewHold) throw new InventoryReviewHoldError();
+      const [result] = await db.execute<ResultSetHeader>("DELETE FROM inventory WHERE id = ?", [id]);
+      return result.affectedRows > 0;
+    });
   },
 };
 
@@ -114,7 +119,7 @@ export const imageReader: ImageReader = {
 export const catalogReader: InventoryCatalogReader = {
   async published(connection) {
     const db = connection ?? getPool();
-    const [items] = await db.execute<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE EXISTS (SELECT 1 FROM inventory_colors WHERE inventory_id = inventory.id) ORDER BY sort_order DESC, id DESC`);
+    const [items] = await db.execute<ItemRow[]>(`SELECT ${itemColumns} FROM inventory WHERE payment_review_hold = FALSE AND EXISTS (SELECT 1 FROM inventory_colors WHERE inventory_id = inventory.id) ORDER BY sort_order DESC, id DESC`);
     const [colors] = await db.execute<(ColorRow & { inventory_id: string })[]>("SELECT id, inventory_id, name, hex, quantity, warning_quantity AS warningQuantity FROM inventory_colors ORDER BY inventory_id, position, id");
     const sizes = await readSizeStock(db);
     return items.map(item => ({ ...item, price: inventoryInteger(item.price), version: inventoryInteger(item.version), colors: colors.filter(color => color.inventory_id === item.id).map(({ inventory_id: _, ...color }) => ({ ...color, imageUrl: `/api/admin/inventory/images/${color.id}`, sizes: sizes.filter(size => size.color_id === color.id).map(({ color_id: _, ...size }) => size) })) }));

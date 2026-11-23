@@ -10,6 +10,7 @@ export type OrderHistorySummary = {
   paymentMethod: PaymentMethod; paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   paidAt: number | null;
+  paymentExpiresAt?: number | null;
   cancellationNote: string | null;
   customer?: OrderCustomer;
 };
