@@ -36,12 +36,13 @@ export const salesReportReader: SalesReportReader = {
     return snapshot(async db => {
       // shortcut: read matching rows in memory for exact BigInt totals; use streaming aggregation if report volume grows.
       const [orders] = await db.execute<(RowDataPacket & { id: string; createdAt: string; shipping: string })[]>(
-        "SELECT o.id, o.created_at AS createdAt, o.shipping FROM orders o LEFT JOIN order_lifecycle l ON l.order_id = o.id WHERE o.created_at >= ? AND o.created_at < ? AND coalesce(l.status, 'PENDING') != 'CANCELLED' ORDER BY o.created_at, o.id", [from, to]);
+        "SELECT o.id, o.created_at AS createdAt, o.shipping FROM orders o LEFT JOIN order_lifecycle l ON l.order_id = o.id WHERE o.created_at >= ? AND o.created_at < ? AND coalesce(l.status, 'PENDING') != 'CANCELLED' AND (o.payment_method = 'CASH' OR (o.payment_method = 'VNPAY' AND o.payment_status = 'PAID')) ORDER BY o.created_at, o.id", [from, to]);
       const [items] = await db.execute<(RowDataPacket & { orderId: string; productId: string; productName: string; quantity: number; unitPrice: string })[]>(
         `SELECT i.order_id AS orderId, i.product_id AS productId, i.product_name AS productName,
         i.quantity, i.unit_price AS unitPrice FROM order_items i JOIN orders o ON o.id = i.order_id
         LEFT JOIN order_lifecycle l ON l.order_id = o.id
         WHERE o.created_at >= ? AND o.created_at < ? AND coalesce(l.status, 'PENDING') != 'CANCELLED'
+        AND (o.payment_method = 'CASH' OR (o.payment_method = 'VNPAY' AND o.payment_status = 'PAID'))
         ORDER BY o.created_at, o.id, i.product_id, i.color, i.size, i.product_name, i.unit_price, i.quantity`, [from, to]);
       return {
         orders: orders.map(row => ({ id: row.id, createdAt: BigInt(row.createdAt), shipping: BigInt(row.shipping) })),

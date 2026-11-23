@@ -25,7 +25,7 @@ const adminCookie=`forme_session=${await createSession(admin.id)}`, buyerCookie=
 const request=(query='from=2086-10-14&to=2086-10-14',cookie=adminCookie)=>new Request(`http://local.test/api/admin/reports/sales?${query}`,{headers:{Cookie:cookie}});
 async function order(id,date,lines,shipping=30000) {
   const total=lines.reduce((sum,line)=>sum+BigInt(line.price)*BigInt(line.quantity),0n);
-  await db.execute("INSERT INTO orders VALUES (?, 'tasksix-sales-buyer', ?, ?, 'PII-NAME','PII-PHONE','PII-ADDRESS','CASH','PENDING', ?, ?, ?, ?)", [id,id,'secret-hash'.padEnd(64,'0'),total.toString(),shipping.toString(),(total+BigInt(shipping)).toString(),Date.parse(date)]);
+  await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?, 'tasksix-sales-buyer', ?, ?, 'PII-NAME','PII-PHONE','PII-ADDRESS','CASH','PENDING', ?, ?, ?, ?)", [id,id,'secret-hash'.padEnd(64,'0'),total.toString(),shipping.toString(),(total+BigInt(shipping)).toString(),Date.parse(date)]);
   for(const line of lines) await db.execute('INSERT INTO order_items VALUES (?, ?, ?, ?, ?, ?, ?)', [id,line.id,line.name??'Áo đã bán','Đen','M',line.quantity,line.price.toString()]);
 }
 const service=createSalesReportService(salesReportReader);
@@ -33,6 +33,19 @@ const filters=(query='from=2086-10-14&to=2086-10-14')=>parseSalesFilters(new URL
 await order('a','2086-10-14T00:00:00+07:00',[{id:'shirt',quantity:2,price:200000}]);
 await order('b','2086-10-14T23:59:59.999+07:00',[{id:'pants',quantity:1,price:150000}]);
 await order('outside','2086-10-15T00:00:00+07:00',[{id:'shirt',quantity:1,price:10}]);
+
+test('sales include only paid VNPay orders but still include unpaid COD', async () => {
+  for (const status of ['PENDING', 'PAID', 'EXPIRED', 'REVIEW_REQUIRED']) {
+    const id = `online-${status}`;
+    await order(id, '2079-03-01T23:59:00+07:00', [{id:'online-product',quantity:1,price:100000}], 0);
+    await db.execute("UPDATE orders SET payment_method='VNPAY', payment_status=? WHERE id=?", [status,id]);
+  }
+  await order('online-cod', '2079-03-01T12:00:00+07:00', [{id:'cod-product',quantity:1,price:100000}], 0);
+  const report = await service.report(filters('from=2079-03-01&to=2079-03-01'));
+  assert.equal(report.totals.orderCount, 2);
+  assert.equal(report.totals.revenue, 200000);
+  assert.equal(report.totals.unitsSold, 2);
+});
 
 test('spec totals include pending orders once and keep shipping outside profit',async()=>{
   const report=await service.report(filters());
@@ -153,7 +166,7 @@ test('checkout replay, failed checkout and edited/deleted inventory cannot chang
 
 test('cancelled orders are excluded and same-time latest names use the order ID tie break',async()=>{
   await order('tasksix-cancelled','2087-01-01T00:00:00+07:00',[{id:'cancelled',quantity:3,price:999}]);
-  await db.execute("INSERT INTO order_lifecycle VALUES (?, 'CANCELLED', NULL, ?, ?, 'customer cancelled')",['tasksix-cancelled',Date.now(),admin.id]);
+  await db.execute("INSERT INTO order_lifecycle (order_id,status,updated_at,updated_by,cancellation_note) VALUES (?, 'CANCELLED', ?, ?, 'customer cancelled')",['tasksix-cancelled',Date.now(),admin.id]);
   await order('tasksix-tie-z','2087-01-01T00:00:00+07:00',[{id:'ties',name:'Tên cuối',quantity:1,price:101}]);
   await order('tasksix-tie-a','2087-01-01T00:00:00+07:00',[{id:'ties',name:'Tên đầu',quantity:1,price:101}]);
   const report=await service.report(filters('from=2087-01-01&to=2087-01-01'));

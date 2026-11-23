@@ -37,9 +37,9 @@ test('order seed preserves accounts, stock, existing orders/lifecycle and report
  await db.execute("INSERT INTO inventory (id,name,category,quantity,price,fabric,care,search_text) VALUES ('tasksix-seed-shirt','Áo mẫu','Áo thun',10,101,'Cotton','Giặt nhẹ','ao mau')");
  await db.execute("INSERT INTO inventory_colors (id,inventory_id,name,hex,image,quantity,warning_quantity) VALUES ('tasksix-seed-black','tasksix-seed-shirt','Đen','#000000',?,10,2)",[Buffer.from([1,2,3])]);
  await db.execute("INSERT INTO inventory_color_sizes VALUES ('tasksix-seed-black','M',10,2)");
- await db.execute("INSERT INTO orders VALUES ('tasksix-seed-existing','tasksix-seed-buyer','existing',?,'Tên giữ nguyên','0901234567','Địa chỉ giữ nguyên','CASH','PENDING',101,30000,30101,0)",['original-hash'.padEnd(64,'0')]);
+ await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES ('tasksix-seed-existing','tasksix-seed-buyer','existing',?,'Tên giữ nguyên','0901234567','Địa chỉ giữ nguyên','CASH','PENDING',101,30000,30101,0)",['original-hash'.padEnd(64,'0')]);
  await db.execute("INSERT INTO order_items VALUES ('tasksix-seed-existing','tasksix-seed-shirt','Áo cũ','Đen','M',1,101)");
- await db.execute("INSERT INTO order_lifecycle VALUES ('tasksix-seed-existing','CANCELLED',NULL,0,'tasksix-seed-buyer','Giữ nguyên')");
+ await db.execute("INSERT INTO order_lifecycle (order_id,status,updated_at,updated_by,cancellation_note) VALUES ('tasksix-seed-existing','CANCELLED',0,'tasksix-seed-buyer','Giữ nguyên')");
  const original=await snapshot();
  const first=run(); assert.equal(first.status,0,first.stderr);
  assert.equal(JSON.parse(first.stdout).added,30);
@@ -59,7 +59,7 @@ test('seed rolls back earlier orders when a later idempotency key conflicts and 
  const email='forme.demo.tasksix.rollback@gmail.com';
  await db.execute("INSERT INTO users VALUES ('tasksix-seed-rollback','Khách rollback',?,'original-hash','CUSTOMER',0)",[email]);
  const key='demo-order-v1-'+createHash('sha256').update(email).digest('hex').slice(0,12)+'-02';
- await db.execute("INSERT INTO orders VALUES ('tasksix-seed-blocker','tasksix-seed-rollback',?,?,'Tên giữ nguyên','0901234567','Địa chỉ giữ nguyên','CASH','PENDING',101,0,101,0)",[key,'x'.repeat(64)]);
+ await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES ('tasksix-seed-blocker','tasksix-seed-rollback',?,?,'Tên giữ nguyên','0901234567','Địa chỉ giữ nguyên','CASH','PENDING',101,0,101,0)",[key,'x'.repeat(64)]);
  const before=await snapshot();
  const failed=run(); assert.notEqual(failed.status,0); assert.equal(failed.error,undefined,'failed seed must exit without an open pool');
  assert.deepEqual(await snapshot(),before);

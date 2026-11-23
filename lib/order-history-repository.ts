@@ -7,8 +7,8 @@ import type { HistoryScope, OrderCustomer, OrderHistorySummary, OrderHistoryDeta
 type SummaryRow = RowDataPacket & Omit<OrderHistorySummary, "customer" | "createdAt" | "itemQuantity" | "subtotal" | "shipping" | "total" | "paidAt"> & { createdAt: string; itemQuantity: string; subtotal: string; shipping: string; total: string; paidAt: string | null; customerId?: string; customerName?: string; customerEmail?: string };
 type DetailRow = SummaryRow & { recipientName: string; recipientPhone: string; recipientAddress: string };
 const summaryFields = `o.id, o.created_at AS createdAt, o.subtotal, o.shipping, o.total,
-  o.payment_method AS paymentMethod, CASE WHEN l.paid_at IS NOT NULL THEN 'PAID' ELSE o.payment_status END AS paymentStatus,
-  coalesce(l.status, 'PENDING') AS orderStatus, l.paid_at AS paidAt, l.cancellation_note AS cancellationNote,
+  o.payment_method AS paymentMethod, o.payment_status AS paymentStatus,
+  coalesce(l.status, 'PENDING') AS orderStatus, o.paid_at AS paidAt, l.cancellation_note AS cancellationNote,
   (SELECT coalesce(sum(quantity), 0) FROM order_items WHERE order_id = o.id) AS itemQuantity`;
 const customerFields = ", u.id AS customerId, u.full_name AS customerName, u.email AS customerEmail";
 

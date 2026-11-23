@@ -71,9 +71,9 @@ test('COD follows allowed transitions, confirms cash only after delivery, and re
   const paid = await change(saved.id, { paymentStatus: 'PAID' });
   assert.equal(paid.status, 200);
   assert.equal((await paid.json()).data.order.paymentStatus, 'PAID');
-  const paidAt = (await row('SELECT paid_at FROM order_lifecycle WHERE order_id = ?', saved.id)).paid_at;
+  const paidAt = (await row('SELECT paid_at FROM orders WHERE id = ?', saved.id)).paid_at;
   assert.equal((await change(saved.id, { paymentStatus: 'PAID' })).status, 200);
-  assert.equal((await row('SELECT paid_at FROM order_lifecycle WHERE order_id = ?', saved.id)).paid_at, paidAt);
+  assert.equal((await row('SELECT paid_at FROM orders WHERE id = ?', saved.id)).paid_at, paidAt);
   assert.equal((await change(saved.id, { orderStatus: 'CANCELLED' })).status, 409);
   assert.equal(await stock(saved.productId), 8);
 });
@@ -146,7 +146,7 @@ test('missing orders remain 404 and repeated cancellations preserve exact size a
   assert.equal((await row('SELECT quantity FROM inventory_colors WHERE inventory_id = ?', saved.productId)).quantity, 10);
   assert.equal((await row('SELECT quantity FROM inventory_color_sizes WHERE color_id = ?', saved.productId + '-black')).quantity, 10);
   assert.equal((await row('SELECT count(*) AS n FROM order_lifecycle WHERE order_id = ?', saved.id)).n, '1');
-  assert.equal((await row('SELECT status, paid_at FROM order_lifecycle WHERE order_id = ?', saved.id)).status, 'CANCELLED');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id = ?', saved.id)).status, 'CANCELLED');
 });
 
 test('restoration beyond aggregate inventory limit rolls back state and all stock', async () => {

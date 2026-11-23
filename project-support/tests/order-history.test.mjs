@@ -30,7 +30,7 @@ const origin = "http://local.test";
 const request = (query="",cookie=cookies[0]) => new Request(`${origin}/api/orders${query}`, { headers:{Cookie:cookie} });
 const context = id => ({params:Promise.resolve({id})});
 async function seed(id,userId,createdAt,lines=1) {
-  await db.execute("INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?, ?, 'CASH', 'PENDING', ?, ?, ?, ?)", [id,userId,randomUUID(),"private-request-hash".padEnd(64,"0"),"Người nhận riêng","0901234567","Địa chỉ giao riêng",lines*100000,30000,lines*100000+30000,createdAt]);
+  await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'CASH', 'PENDING', ?, ?, ?, ?)", [id,userId,randomUUID(),"private-request-hash".padEnd(64,"0"),"Người nhận riêng","0901234567","Địa chỉ giao riêng",lines*100000,30000,lines*100000+30000,createdAt]);
   for(let n=0;n<lines;n++) await db.execute("INSERT INTO order_items VALUES (?, ?, ?, ?, ?, ?, ?)", [id,`deleted-${n}`,"Áo snapshot",n ? "Trắng":"Đen","M",1,100000]);
 }
 const stamp = Date.parse("2076-10-14T00:00:00+07:00");

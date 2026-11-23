@@ -42,6 +42,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "order_items",
     "order_lifecycle",
     "orders",
+    "payment_attempts",
     "sale_event_products",
     "sale_events",
     "sessions",
@@ -72,6 +73,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_lifecycle", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
     { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
     { tableName: "orders", columnName: "user_id", referencedTableName: "users", deleteRule: "RESTRICT" },
+    { tableName: "payment_attempts", columnName: "order_id", referencedTableName: "orders", deleteRule: "RESTRICT" },
     { tableName: "sale_event_products", columnName: "event_id", referencedTableName: "sale_events", deleteRule: "CASCADE" },
     { tableName: "sale_event_products", columnName: "product_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
     { tableName: "sessions", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
@@ -98,6 +100,41 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
 
   const [bigint] = await pool.query("SELECT CAST(9007199254740993 AS UNSIGNED) AS value");
   assert.equal(bigint[0].value, "9007199254740993");
+});
+
+test("VNPay migration preserves paid COD and refuses rollback with online orders", async () => {
+  const connection = await database.getPool().getConnection();
+  const up = await readFile(new URL("../../database/migrations/004_vnpay_payments.up.sql", import.meta.url), "utf8");
+  const down = await readFile(new URL("../../database/migrations/004_vnpay_payments.down.sql", import.meta.url), "utf8");
+  const userId = "vnpay-migration-test-user", orderId = "vnpay-migration-test-order";
+  try {
+    await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
+    await runSql(connection, down);
+    await connection.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES (?, 'Test User', 'vnpay-migration-test@gmail.com', 'fixture', 'CUSTOMER', 0)", [userId]);
+    await connection.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?,?,?,?,'Test User','0900000000','test address','CASH','PENDING',10000,0,10000,0)", [orderId,userId,orderId,'0'.repeat(64)]);
+    await connection.execute("INSERT INTO order_lifecycle (order_id,status,paid_at,updated_at,updated_by) VALUES (?, 'DELIVERED', 123456, 123456, ?)", [orderId,userId]);
+    await runSql(connection, up);
+    await runSql(connection, up);
+    const [rows] = await connection.execute("SELECT payment_status AS status, paid_at AS paidAt FROM orders WHERE id=?", [orderId]);
+    assert.equal(rows[0].status, 'PAID');
+    assert.equal(rows[0].paidAt, '123456');
+    await connection.execute("UPDATE orders SET payment_method='VNPAY' WHERE id=?", [orderId]);
+    await connection.execute("UPDATE order_lifecycle SET updated_source='SYSTEM', updated_by=NULL WHERE order_id=?", [orderId]);
+    await assert.rejects(connection.execute("UPDATE order_lifecycle SET updated_source='USER' WHERE order_id=?", [orderId]));
+    await assert.rejects(connection.execute("UPDATE orders SET payment_status='INVALID' WHERE id=?", [orderId]));
+    await connection.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at,transaction_no) VALUES ('test-attempt',?,'VNPAY','unique-ref',10000,'PENDING','https://example.test',1,2,1,'123')", [orderId]);
+    await assert.rejects(connection.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at) VALUES ('test-attempt-2',?,'VNPAY','different-ref',10000,'PENDING','https://example.test',1,2,1)", [orderId]));
+    await assert.rejects(runSql(connection, down), /forme_down_migration_requires_no_vnpay_orders/);
+    await connection.execute("DELETE FROM payment_attempts WHERE order_id=?", [orderId]);
+    await connection.execute("UPDATE order_lifecycle SET updated_source='USER', updated_by=? WHERE order_id=?", [userId,orderId]);
+    await connection.execute("UPDATE orders SET payment_method='CASH' WHERE id=?", [orderId]);
+  } finally {
+    await connection.execute("DELETE FROM payment_attempts WHERE order_id=?", [orderId]);
+    await connection.execute("DELETE FROM order_lifecycle WHERE order_id=?", [orderId]);
+    await connection.execute("DELETE FROM orders WHERE id=?", [orderId]);
+    await connection.execute("DELETE FROM users WHERE id=?", [userId]);
+    connection.release();
+  }
 });
 
 test("MySQL identifiers and idempotency keys are case-sensitive while email is not", async () => {
@@ -140,7 +177,7 @@ test("MySQL identifiers and idempotency keys are case-sensitive while email is n
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downMigrations = await Promise.all(["003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+  const downMigrations = await Promise.all(["004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
     name,
     sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
   })));
