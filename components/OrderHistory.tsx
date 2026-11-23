@@ -147,6 +147,7 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
                 <span className="history-payment">{orderStatusLabels[order.orderStatus]} · {paymentLabel(order)}</span>
               </div>
               <p className="history-date">{vietnamTime.format(order.createdAt)}</p>
+              {order.paymentMethod === "CASH" && <p>Phương thức: COD</p>}
               {order.paymentMethod === "VNPAY" && order.paymentStatus === "PENDING" && order.paymentExpiresAt != null && <p>Hạn thanh toán: {vietnamTime.format(order.paymentExpiresAt)}</p>}
               {admin && order.customer && <p className="history-buyer"><strong>{order.customer.fullName}</strong><span>{order.customer.email}</span></p>}
               <dl className="history-totals">
@@ -183,6 +184,7 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
         {detailLoading ? <p role="status">Đang tải chi tiết đơn hàng…</p> : detailError ? <div role="alert"><p className="form-error">{detailError}</p><button className="text-button" onClick={() => setDetailRefresh(value => value + 1)}>Thử lại</button></div> : detail && <>
           <p className="history-date">{vietnamTime.format(detail.createdAt)}</p>
           <p className="history-payment">{orderStatusLabels[detail.orderStatus]} · {paymentLabel(detail)}{detail.paymentMethod === "CASH" && detail.orderStatus !== "CANCELLED" ? " COD" : ""}</p>
+          {detail.paymentMethod === "CASH" && <p>Phương thức: COD</p>}
           {detail.paymentMethod === "VNPAY" && detail.paymentStatus === "PENDING" && detail.paymentExpiresAt != null && <p>Hạn thanh toán: {vietnamTime.format(detail.paymentExpiresAt)}</p>}
           {detail.paidAt !== null && <p>Đã thu tiền lúc {vietnamTime.format(detail.paidAt)}</p>}
           {detail.cancellationNote && <p role="status">{detail.cancellationNote}</p>}
