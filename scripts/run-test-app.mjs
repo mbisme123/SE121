@@ -6,9 +6,15 @@ import { requireTestDatabaseUrl } from "./prepare-test-db.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const testDatabaseUrl = requireTestDatabaseUrl();
 if (!existsSync(new URL("../.next/BUILD_ID", import.meta.url))) throw new Error("Chạy npm run build trước khi mở ứng dụng test.");
+const fakeVnpay = process.env.TEST_VNPAY_FIXTURES === "1" ? {
+  VNPAY_TMN_CODE: "TEST1234", VNPAY_HASH_SECRET: "test-only-secret",
+  VNPAY_PAYMENT_URL: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+  VNPAY_RETURN_URL: "https://example.test/payment/vnpay/return", VNPAY_SERVER_IP: "127.0.0.1",
+  PAYMENT_CRON_SECRET: "test-cron-secret",
+} : {};
 const child = spawn(process.execPath, [fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url)), "start", "--hostname", "localhost", "--port", "3100"], {
   cwd: root,
-  env: { ...process.env, DATABASE_URL: testDatabaseUrl, NODE_ENV: "production" },
+  env: { ...process.env, ...fakeVnpay, DATABASE_URL: testDatabaseUrl, NODE_ENV: "production" },
   stdio: "inherit",
   windowsHide: true,
 });

@@ -63,3 +63,12 @@ test('price change recovery clears the old request so confirmation uses a new ke
  const next=recoverPriceChange(disk,'A');
  assert.equal(next.status,'none'); assert.equal(loadPending(disk,'A').status,'none');
 });
+
+test('expired order add-back merges without overwriting, respecting live stock and changed prices', async () => {
+ const {rebuildCartFromOrder}=await import('../../lib/cart-recovery.ts');
+ const result=rebuildCartFromOrder([{...item,quantity:5}], [{productId:'sku',color:'Blue',size:'S',quantity:4,unitPrice:90},{productId:'deleted',color:'Blue',size:'S',quantity:1,unitPrice:10}], [product]);
+ assert.deepEqual(result.cart,[{...item,quantity:7}]);
+ assert.equal(result.added,2);
+ assert.equal(result.skipped,3);
+ assert.equal(result.changedPrice,true);
+});

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { loadPending } from "../../lib/cart-recovery";
+import { cartKey, loadPending, paymentRecoveryKey } from "../../lib/cart-recovery";
 import { Icon } from "../../components/Icon";
 import { SiteHeader } from "../../components/SiteHeader";
 import { useCart } from "../../components/use-cart";
 import { CheckoutForm } from "../../components/CheckoutForm";
+import { VnpayReturnStatusView } from "../../components/VnpayReturnStatus";
 import type { OrderReceipt } from "../../lib/orders";
 import { changeQuantity, money, productImage, productStock, sameItem } from "../../lib/catalog";
 
@@ -15,12 +16,19 @@ export default function CartPage() {
   const [checkoutVisible, setCheckoutVisible] = useState(false);
   const [checkoutDone, setCheckoutDone] = useState<OrderReceipt | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [onlineRef, setOnlineRef] = useState<string | null>(null);
   useEffect(() => {
     setCheckoutDone(null);
     let recovery = false;
     if (userId) {
       try { recovery = loadPending(window.sessionStorage, userId).status !== "none"; }
       catch { recovery = true; }
+      try {
+        const ref = window.sessionStorage.getItem(paymentRecoveryKey(userId));
+        setOnlineRef(ref && /^[A-Za-z0-9]{1,100}$/.test(ref) ? ref : null);
+      } catch { setOnlineRef(null); }
+    } else {
+      setOnlineRef(null);
     }
     setCheckoutVisible(recovery);
   }, [userId]);
@@ -43,6 +51,11 @@ export default function CartPage() {
             Giỏ hàng <span>({count})</span>
           </h1>
         </div>
+
+        {onlineRef && <section className="checkout" aria-label="Trạng thái giao dịch VNPay">
+          <VnpayReturnStatusView txnRef={onlineRef} failed={false} cartAccess={{setCart,products,loading,error,pricingFresh}} />
+          <button type="button" className="text-button" onClick={() => { if (userId) window.sessionStorage.removeItem(paymentRecoveryKey(userId)); setOnlineRef(null); }}>Đóng trạng thái</button>
+        </section>}
 
         {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
         {loading && <p role="status">Đang cập nhật giỏ hàng từ kho…</p>}
@@ -170,7 +183,7 @@ export default function CartPage() {
             </button>
             <h2 id="checkout-title">
               {checkoutDone
-                ? "Đặt hàng thành công!"
+                ? checkoutDone.paymentMethod === "VNPAY" ? "Trạng thái đơn VNPay" : "Đặt hàng thành công!"
                 : "Thông tin giao hàng"}
             </h2>
             {checkoutDone ? (
@@ -179,13 +192,19 @@ export default function CartPage() {
                 <p>
                   Mã đơn: {checkoutDone.id}
                 </p>
-                <p>Bạn sẽ thanh toán <strong>{money(checkoutDone.total)}</strong> bằng tiền mặt khi nhận hàng.</p>
+                {checkoutDone.paymentMethod !== "VNPAY" ? <p>Bạn sẽ thanh toán <strong>{money(checkoutDone.total)}</strong> bằng tiền mặt khi nhận hàng.</p> : <p>Vui lòng kiểm tra trạng thái đơn VNPay trong lịch sử mua hàng.</p>}
                 <Link className="primary-button" href="/#collection">
                   Tiếp tục khám phá <Icon name="arrow" />
                 </Link>
               </div>
             ) : (
-              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} products={products} total={subtotal + shipping} disabled={loading || !!error || !pricingFresh} onBusyChange={setCheckoutBusy} onStockConflict={retry} onPriceChanged={invalidatePricing} onSuccess={(order) => {
+              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} products={products} total={subtotal + shipping} disabled={loading || !!error || !pricingFresh} onBusyChange={setCheckoutBusy} onStockConflict={retry} onPriceChanged={invalidatePricing} onPayment={(order, payment) => {
+                if (!userId) throw new Error("Missing customer");
+                if (payment) window.sessionStorage.setItem(paymentRecoveryKey(userId), payment.txnRef);
+                window.localStorage.setItem(cartKey(userId), "[]");
+                setCart([]);
+                if (payment) setOnlineRef(payment.txnRef); else setCheckoutDone(order);
+              }} onSuccess={(order) => {
                 setCheckoutDone(order);
                 setCart([]);
                 retry();
