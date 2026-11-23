@@ -136,6 +136,7 @@ Endpoint public GET `/api/payments/vnpay/ipn`:
 - Hàm quét lấy tối đa 100 attempt `PENDING` quá hạn bằng `FOR UPDATE SKIP LOCKED`, nhưng xử lý mỗi order trong transaction riêng để một lỗi không chặn cả batch.
 - Không hoàn tồn chỉ vì đồng hồ đã qua 15 phút. Hệ thống gọi QueryDR để xác nhận trạng thái với VNPay; chỉ kết quả chắc chắn chưa thanh toán mới được đổi attempt/order sang `EXPIRED`, lifecycle sang `CANCELLED`, hoàn từng size/màu/sản phẩm và tăng version kho đúng một lần.
 - QueryDR timeout, kết quả mâu thuẫn hoặc lỗi hoàn tồn chuyển attempt/order sang `REVIEW_REQUIRED`, giữ tồn và tạo tín hiệu vận hành; không tự đoán là thất bại.
+- QueryDR `91` chỉ xác nhận không tìm thấy giao dịch tại thời điểm truy vấn, không chứng minh giao dịch không thể hoàn tất về sau; xử lý là `REVIEW_REQUIRED`, không hoàn tồn tự động.
 - Nếu QueryDR xác nhận giao dịch thành công nhưng IPN chưa ghi nhận, chuyển sang `REVIEW_REQUIRED` và giữ tồn để đối soát; chỉ IPN hợp lệ được ghi `PAID`.
 - Cung cấp route nội bộ được bảo vệ bằng `PAYMENT_CRON_SECRET` và CLI để sandbox/local chạy tác vụ. Secret so sánh constant-time, không nhận qua query/log.
 - Status/return có thể xử lý lười đúng attempt đang xem nếu đã quá hạn; tác vụ định kỳ vẫn là cơ chế dọn chính.

@@ -625,7 +625,7 @@ Một user có nhiều sessions và nhiều orders; user quản trị có thể 
 
 - Các bảng MySQL dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint; các định danh/idempotency dùng collation nhị phân. Email duy nhất dùng collation không phân biệt hoa thường; cặp user_id và idempotency_key trong orders duy nhất.
 - Tồn và ngưỡng không âm; số lượng mua từ 1 tới 10; đơn giá dương; subtotal dương; shipping không âm; total bằng subtotal cộng shipping.
-- orders giữ CASH và payment_status=PENDING để tương thích schema cũ; vòng đời và thời điểm thu tiền lưu riêng theo thiết kế thay đổi27/10. DTO suy paymentStatus=PAID chỉ từ bằng chứng đã thu, không từ CASH/orderStatus tự động.
+- orders lưu CASH hoặc VNPAY cùng payment_status và paid_at. COD chỉ chuyển PAID khi admin xác nhận sau giao; VNPay chỉ chuyển PAID khi IPN hợp lệ. Vòng đời giao hàng vẫn độc lập với thanh toán.
 - Timestamp lưu epoch milliseconds. DTO API dùng camelCase; cột cơ sở dữ liệu dùng snake_case.
 - Xóa hàng kéo theo màu và size, không kéo theo dòng đơn; khóa ngoại user_id của đơn không thiết lập xóa đơn dây chuyền.
 - Index phục vụ phiên theo người dùng, màu theo hàng, dòng theo đơn và lịch sử theo user_id, created_at, id hoặc created_at, id.
@@ -934,7 +934,7 @@ Người dùng đã yêu cầu áp dụng các đề xuất và đã chọn bổ
 
 Kho có version/expectedVersion và gender; giỏ tách tài khoản và pending checkout theo sessionStorage; COD có API PATCH khách/quản trị và bảng order_lifecycle; báo cáo loại đơn hủy. Event có migration, API quản trị/công khai, pricing catalog/checkout và UI. Xem RUN02, RUN-20261102-SALE-EVENTS và RUN-20261122-HARDENING; vẫn chưa có SLA tải lớn hoặc nghiệm thu production.
 
-Bảng order_lifecycle lưu order_id (PK/FK), status, paid_at, updated_at, updated_by, cancellation_note. Đơn cũ thiếu bản ghi được đọc như orderStatus=PENDING/paymentStatus=PENDING mà không backfill; không chỉnh snapshot. Cột orders.payment_status giữ PENDING để tương thích; DTO paymentStatus=PAID chỉ khi paid_at tồn tại, và database chỉ cho paid_at khi status=DELIVERED. Hủy ghi chú biến thể mất và không tự tái tạo.
+Bảng order_lifecycle lưu order_id (PK/FK), status, updated_at, updated_by, updated_source và cancellation_note. Trạng thái và thời điểm thanh toán đọc trực tiếp từ orders; migration 004 chuyển thời điểm thu COD cũ mà không đổi snapshot. Hủy ghi chú biến thể mất và không tự tái tạo.
 
 Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_CHANGED. Không tạo lần đặt mới khi IDEMPOTENCY_CONFLICT còn chưa xác minh. Lỗi mạng, 5xx và thay phiên giữ yêu cầu cũ; storage phiên không ghi được thì không gửi đơn mới. Đóng phiên tab hoặc xóa storage có thể mất recovery; cần đối chiếu lịch sử trước đặt lại.
 
@@ -943,3 +943,13 @@ Checkout gửi X-Checkout-Customer-Id; lệch phiên trả409 CHECKOUT_ACCOUNT_C
 Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua `mysql2/promise`; không duy trì hai backend song song và không thêm ORM. Schema được tạo bởi migration đánh số trong `database/migrations/`; local/test có thể chạy MySQL 8 bằng `compose.yaml`. Dữ liệu SQLite cũ không được nhập, đọc hoặc đồng bộ ngược; các file `.db` được giữ nguyên làm bản lưu lịch sử theo quyết định cutover.
 
 RUN-20261122-HARDENING ghi nhận fixture `forme_test`, bộ Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Backup safety và vòng backup/restore 12 bảng đã Pass trên database thử. Kết quả chứng minh môi trường local/test; chưa chứng minh backup/PITR do hạ tầng production quản lý, tải lớn hoặc Firefox/WebKit.
+
+### 12.5 Thanh toán VNPay Sandbox
+
+- **FR-PAY-01:** Checkout cho CUSTOMER chọn COD hoặc VNPay Sandbox; giá, phí và tồn được máy chủ tính. Đơn VNPay và attempt giữ tồn trong cùng transaction; retry cùng mã và payload trả lại cùng URL đã lưu.
+- **FR-PAY-02:** Chỉ IPN VNPay có chữ ký, merchant, số tiền và mã giao dịch hợp lệ được ghi PAID. Return chỉ đọc; ID giao dịch và trạng thái chỉ trả cho chủ đơn.
+- **FR-PAY-03:** Sau hạn, QueryDR phải được xác minh trước khi hủy và hoàn tồn. Kết quả mơ hồ hoặc thành công chưa có IPN chuyển REVIEW_REQUIRED và giữ tồn; callback thành công đến sau hủy cũng chuyển REVIEW_REQUIRED.
+- **FR-PAY-04:** VNPay chưa trả không được chuyển giao; đơn VNPay không cho hủy thủ công hoặc xác nhận thu COD. Báo cáo chỉ tính VNPay PAID không hủy; COD giữ quy tắc trước đây.
+- **FR-PAY-05:** Return có trạng thái chờ, thành công, hết hạn và cần kiểm tra; khi hết hạn khách có thể thêm lại hàng vào giỏ theo giá và tồn hiện tại.
+
+Sandbox thật và HTTPS tunnel cần người vận hành cung cấp; chưa có refund hoặc nghiệm thu nhận tiền production. Hướng dẫn: [vnpay-sandbox.md](vnpay-sandbox.md).

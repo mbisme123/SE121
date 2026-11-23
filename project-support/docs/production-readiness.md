@@ -47,3 +47,7 @@ Lần diễn tập 22/11/2026 trên `forme_test` đã thực hiện: reset fixtu
 | Trình duyệt/tải | Đạt một phần | Chromium đạt; Firefox, WebKit, tải lớn và kiểm tra PDF trực quan chưa chạy |
 
 Các chặn tối thiểu trước khi go-live: hạ tầng MySQL bền vững với backup/PITR đã diễn tập; HTTPS/reverse proxy; secret manager; health check; log/metric/cảnh báo; pipeline deploy + rollback; smoke test trên staging gần production.
+
+## VNPay Sandbox
+
+Chỉ dùng môi trường Sandbox; thanh toán thật, refund, vận hành scheduler/alert và IPN qua HTTPS công khai chưa được nghiệm thu. Theo dõi REVIEW_REQUIRED và triển khai lịch đối soát như [runbook](vnpay-sandbox.md). Kết quả giả lập không thay thế thử tay Sandbox thật.

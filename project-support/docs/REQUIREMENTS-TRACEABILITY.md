@@ -390,3 +390,15 @@ Pass chỉ áp dụng Then mô tả tại TEST-CASES. Đặc biệt TC-003 chỉ
 - Trace nghiệp vụ: BR-01→AC08–11; BR-02–04→AC10–11,15,17; BR-05→AC18; BR-06–08→AC19–24; BR-09–13→AC29–38; BR-14–18→AC43–52. UC-01–18 nối trực tiếp ở bảng AC gốc; UC-19–21 nối AC47–51. Không thêm nguồn phê duyệt từ trạng thái test.
 
 NFR bổ sung: NFR-SEC-01→TC-254; NFR-SEC-04→TC-255; NFR-SEC-03→TC-256; NFR-OPS-01→TC-257; NFR-MAINT-01→TC-258; NFR-PERF-01→TC-259. Sáu ca này đều Not run; không dùng test seed làm bằng chứng đã phục hồi backup vận hành.
+
+## Truy vết VNPay Sandbox
+
+Chi tiết ca kiểm thử và bằng chứng chạy: [VNPAY-TEST-CASES](VNPAY-TEST-CASES.md).
+
+| Yêu cầu | Ca kiểm tra | Giới hạn |
+| --- | --- | --- |
+| FR-PAY-01 | TC-PAY-01, TC-PAY-06 | Cổng giả lập; cần thử Sandbox thật |
+| FR-PAY-02 | TC-PAY-02, TC-PAY-04, TC-PAY-07 | IPN Internet chưa được chứng minh bởi test giả |
+| FR-PAY-03 | TC-PAY-03, TC-PAY-07 | QueryDR 91 được giữ để kiểm tra thay vì tự nhả tồn |
+| FR-PAY-04 | TC-PAY-05 | Không có refund |
+| FR-PAY-05 | TC-PAY-04, TC-PAY-06 | Kiểm tra thông qua Chromium và unit test |

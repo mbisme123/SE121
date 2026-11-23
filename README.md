@@ -120,3 +120,7 @@ Tài liệu, đặc tả, Archify, kiểm thử, báo cáo và tệp tạm đư�
 
 
 SRS chuẩn hiện hành: [SRS](project-support/docs/SRS.md), [truy vết](project-support/docs/REQUIREMENTS-TRACEABILITY.md). Cập nhật 22/11/2026: Next.js 16.4.6 đã áp dụng bản vá theo policy `security`; `npm audit` không còn advisory, 142/142 Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đạt. Bộ UI đã nghiệm thu thêm quản lý kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và xuất PDF. Bằng chứng: [RUN-20261122-HARDENING](project-support/docs/verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
+
+## VNPay Sandbox
+
+Thiết lập credential Sandbox, tunnel HTTPS và lịch đối soát theo [hướng dẫn vận hành VNPay](project-support/docs/vnpay-sandbox.md). Không dùng cấu hình này cho giao dịch thật. Chỉ IPN hợp lệ ghi thanh toán; trạng thái không rõ giữ tồn để kiểm tra. Thử tay Sandbox thật vẫn phụ thuộc credential và tunnel của người vận hành.
