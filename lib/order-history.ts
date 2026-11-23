@@ -1,12 +1,13 @@
 import type { PublicUser } from "./auth.ts";
 import type { OrderHistoryReader } from "./backend-contracts.ts";
 import type { OrderStatus } from "./order-lifecycle.ts";
+import type { PaymentMethod, PaymentStatus } from "./payment.ts";
 
 export type OrderCustomer = Pick<PublicUser, "id" | "fullName" | "email">;
 export type OrderHistorySummary = {
   id: string; createdAt: number; itemQuantity: number;
   subtotal: number; shipping: number; total: number;
-  paymentMethod: "CASH"; paymentStatus: "PENDING" | "PAID";
+  paymentMethod: PaymentMethod; paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   paidAt: number | null;
   cancellationNote: string | null;

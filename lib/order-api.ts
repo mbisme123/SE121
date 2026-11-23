@@ -13,7 +13,10 @@ export async function placeOrder(request: Request) {
   if (expectedCustomer !== null && expectedCustomer !== user.id)
     return error("CHECKOUT_ACCOUNT_CHANGED", "Tài khoản đã thay đổi. Vui lòng đăng nhập lại tài khoản đang xác nhận đơn.", 409);
   try {
-    const result = await orderService.place(user, await readJson(request, 20000));
+    const input = await readJson(request, 20000);
+    if (input && typeof input === "object" && (input as Record<string, unknown>).paymentMethod === "VNPAY")
+      return error("PAYMENT_UNAVAILABLE", "Thanh toán VNPay hiện chưa khả dụng.", 503);
+    const result = await orderService.place(user, input);
     if (!result) return error("VALIDATION_ERROR", "Kiểm tra thông tin giao hàng, màu, size và số lượng (1–10 mỗi lựa chọn, tối đa 50 lựa chọn).", 422);
     return NextResponse.json({ ok: true, data: result }, { status: result.replayed ? 200 : 201, headers: noStore() });
   } catch (cause) {

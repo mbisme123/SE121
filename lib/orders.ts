@@ -1,15 +1,16 @@
 import type { PublicUser } from "./auth.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { inventorySizes } from "./inventory.ts";
+import type { PaymentMethod, PaymentStatus } from "./payment.ts";
 
 export type OrderLine = { productId: string; color: string; size: string; quantity: number; expectedUnitPrice?: number };
 export type OrderInput = {
-  idempotencyKey: string; paymentMethod: "CASH";
+  idempotencyKey: string; paymentMethod: PaymentMethod;
   fullName: string; phone: string; address: string; items: OrderLine[];
 };
 export type OrderReceipt = {
   id: string; subtotal: number; shipping: number; total: number;
-  paymentMethod: "CASH"; paymentStatus: "PENDING";
+  paymentMethod: PaymentMethod; paymentStatus: PaymentStatus;
 };
 export class OrderConflict extends Error {
   code: "OUT_OF_STOCK" | "IDEMPOTENCY_CONFLICT";
@@ -33,7 +34,7 @@ export function compareOrderLines(a: Pick<OrderLine, "productId" | "color" | "si
 export function parseOrderInput(value: unknown): OrderInput | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
-  if (typeof raw.idempotencyKey !== "string" || !/^[a-f0-9-]{36}$/i.test(raw.idempotencyKey) || raw.paymentMethod !== "CASH") return null;
+  if (typeof raw.idempotencyKey !== "string" || !/^[a-f0-9-]{36}$/i.test(raw.idempotencyKey) || (raw.paymentMethod !== "CASH" && raw.paymentMethod !== "VNPAY")) return null;
   if (typeof raw.fullName !== "string" || typeof raw.phone !== "string" || typeof raw.address !== "string") return null;
   const fullName = raw.fullName.trim(), phone = raw.phone.trim(), address = raw.address.trim();
   if (fullName.length < 2 || fullName.length > 100 || address.length < 5 || address.length > 250 || !/^[0-9+ ()-]{9,25}$/.test(phone) || !/^\d{9,15}$/.test(phone.replace(/\D/g, ""))) return null;
@@ -52,7 +53,7 @@ export function parseOrderInput(value: unknown): OrderInput | null {
     items.push(item);
   }
   items.sort(compareOrderLines);
-  return { idempotencyKey: raw.idempotencyKey, paymentMethod: "CASH", fullName, phone, address, items };
+  return { idempotencyKey: raw.idempotencyKey, paymentMethod: raw.paymentMethod, fullName, phone, address, items };
 }
 
 export function createOrderService(repository: OrderRepository) {
@@ -60,7 +61,7 @@ export function createOrderService(repository: OrderRepository) {
     async place(customer: PublicUser, value: unknown) {
       if (customer.role !== "CUSTOMER") return null;
       const input = parseOrderInput(value);
-      return input ? repository.place(customer.id, input) : null;
+      return input?.paymentMethod === "CASH" ? repository.place(customer.id, input) : null;
     },
   };
 }

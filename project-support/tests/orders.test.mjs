@@ -357,3 +357,24 @@ test("locale-divergent carts and Unicode collation ties share a fixed order, has
   const history = await orderHistoryReader.detail({ role: "CUSTOMER", customerId: customer.id }, receipt.id);
   assert.deepEqual(history.items.map(line => line.color), expectedColors);
 });
+
+test('VNPay checkout without server configuration is unavailable before any stock change', async () => {
+  await fixture('vnpay-unavailable');
+  const keys = ['VNPAY_TMN_CODE','VNPAY_HASH_SECRET','VNPAY_PAYMENT_URL','VNPAY_RETURN_URL','VNPAY_SERVER_IP'];
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    for (const key of keys) delete process.env[key];
+    const response = await placeOrder(request(body([line('vnpay-unavailable')], { paymentMethod:'VNPAY' })));
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'PAYMENT_UNAVAILABLE');
+    assert.equal(await stock('vnpay-unavailable-black'), 8);
+  } finally {
+    for (const key of keys) if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+  }
+});
+
+test('order input accepts VNPay without weakening existing payment validation', () => {
+  const vnpay = parseOrderInput(body([line('parser')], { paymentMethod: 'VNPAY' }));
+  assert.equal(vnpay?.paymentMethod, 'VNPAY');
+  assert.equal(parseOrderInput(body([line('parser')], { paymentMethod: 'OTHER' })), null);
+});

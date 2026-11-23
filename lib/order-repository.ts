@@ -12,6 +12,7 @@ type DiscountRow = RowDataPacket & { discountPercent: number };
 
 export const orderRepository: OrderRepository = {
   async place(customerId, input) {
+    if (input.paymentMethod !== "CASH") throw new Error("VNPay checkout is not available");
     const requestHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
     return withTransaction(async db => {
       // The customer mutex protects absent idempotency keys without locking index gaps.
