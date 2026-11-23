@@ -76,3 +76,13 @@ test('duplicate hashes and unknown callback fields are rejected', () => {
   const unknown = signed({ vnp_TmnCode: config.tmnCode, vnp_TxnRef: input.txnRef, vnp_Amount:'61000000', vnp_ResponseCode:'00', vnp_TransactionStatus:'00', vnp_Unknown:'x' });
   assert.throws(() => verifyVnpayCallback(config, unknown));
 });
+
+test('successful callback must identify a numeric VNPay transaction', () => {
+  const entries = { vnp_TmnCode: config.tmnCode, vnp_TxnRef: input.txnRef, vnp_Amount: '61000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00' };
+  for (const transactionNo of [undefined, '', 'abc', '1234567890123456']) {
+    const callback = { ...entries };
+    if (transactionNo !== undefined) callback.vnp_TransactionNo = transactionNo;
+    assert.throws(() => verifyVnpayCallback(config, signed(callback)));
+  }
+  assert.equal(verifyVnpayCallback(config, signed({ ...entries, vnp_TransactionNo: '12345' })).transactionNo, '12345');
+});

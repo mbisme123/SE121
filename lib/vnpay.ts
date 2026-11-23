@@ -42,6 +42,7 @@ export function verifyVnpayCallback(config: VnpayConfig, searchParams: URLSearch
     if (key === "vnp_SecureHash") { signature = value; seenSignature = true; } else params.append(key, value);
   }
   if (!equalHash(signature, hash(config.hashSecret, canonical(params))) || params.get("vnp_TmnCode") !== config.tmnCode || !/^[A-Za-z0-9]{1,100}$/.test(params.get("vnp_TxnRef") ?? "") || !/^\d+$/.test(params.get("vnp_Amount") ?? "") || !Number.isSafeInteger(Number(params.get("vnp_Amount"))) || Number(params.get("vnp_Amount")) % 100 !== 0 || !/^\d{2}$/.test(params.get("vnp_ResponseCode") ?? "") || !/^\d{2}$/.test(params.get("vnp_TransactionStatus") ?? "")) throw new Error("Invalid callback");
+  if (params.get("vnp_ResponseCode") === "00" && params.get("vnp_TransactionStatus") === "00" && !/^\d{1,15}$/.test(params.get("vnp_TransactionNo") ?? "")) throw new Error("Invalid callback");
   return { txnRef: params.get("vnp_TxnRef")!, amount: Number(params.get("vnp_Amount")) / 100, responseCode: params.get("vnp_ResponseCode")!, transactionStatus: params.get("vnp_TransactionStatus")!, transactionNo: params.get("vnp_TransactionNo"), bankCode: params.get("vnp_BankCode"), cardType: params.get("vnp_CardType"), payDate: params.get("vnp_PayDate") };
 }
 export function buildVnpayQueryRequest(config: VnpayConfig, input: QueryInput) {
