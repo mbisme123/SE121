@@ -1369,6 +1369,16 @@ footer {
 .inventory-confirm { max-width: 480px; }
 .inventory-confirm p { line-height: 1.8; font-size: 13px; }
 .inventory-dialog .form-error { margin: 18px 0 0; }
+.payment-operations { min-width: 0; }
+.payment-operations section { margin-block: 24px; }
+.payment-review-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.payment-review-list li { border: 1px solid var(--line); padding: 16px; min-width: 0; overflow-wrap: anywhere; }
+.payment-review-list p { margin: 8px 0 0; font-size: 13px; }
+.payment-review-dialog { overflow-wrap: anywhere; }
+.payment-review-dialog form, .payment-review-dialog fieldset { display: grid; gap: 12px; }
+.payment-review-dialog form > label { display: grid; gap: 6px; }
+.payment-review-dialog input:not([type="radio"]):not([type="checkbox"]) { max-width: 100%; padding: 10px; }
+.payment-review-dialog button { min-height: 44px; }
 .event-page button { min-height: 44px; cursor: pointer; }
 .event-page button:disabled { opacity: .5; cursor: default; }
 .event-page .admin-page-heading > div > p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
