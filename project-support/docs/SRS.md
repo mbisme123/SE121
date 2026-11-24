@@ -951,5 +951,7 @@ RUN-20261122-HARDENING ghi nhận fixture `forme_test`, bộ Node/MySQL tests, t
 - **FR-PAY-03:** Sau hạn, QueryDR phải được xác minh trước khi hủy và hoàn tồn. Kết quả mơ hồ hoặc thành công chưa có IPN chuyển REVIEW_REQUIRED và giữ tồn; callback thành công đến sau hủy cũng chuyển REVIEW_REQUIRED.
 - **FR-PAY-04:** VNPay chưa trả không được chuyển giao; đơn VNPay không cho hủy thủ công hoặc xác nhận thu COD. Báo cáo chỉ tính VNPay PAID không hủy; COD giữ quy tắc trước đây.
 - **FR-PAY-05:** Return có trạng thái chờ, thành công, hết hạn và cần kiểm tra; khi hết hạn khách có thể thêm lại hàng vào giỏ theo giá và tồn hiện tại.
+- **FR-PAY-06:** Mỗi lần đối soát qua CLI/HTTP ghi nguồn, thời điểm, trạng thái và bộ đếm; lỗi chỉ lưu mã tổng quát. Scheduler bên ngoài gọi định kỳ, ứng dụng không tự chạy timer nền.
+- **FR-PAY-07:** ADMIN xem và lọc hàng đợi REVIEW_REQUIRED, chi tiết sản phẩm và lịch sử đối soát; giải quyết bằng `NO_CHARGE_CONFIRMED` hoặc `SANDBOX_REFUND_RECORDED` cùng mã hồ sơ không chứa PII. Actor lấy từ session, thao tác lặp cùng dữ liệu không hoàn tồn hai lần. Kết quả hoàn tiền chỉ là ghi nhận thao tác bên ngoài Sandbox.
 
 Sandbox thật và HTTPS tunnel cần người vận hành cung cấp; chưa có refund hoặc nghiệm thu nhận tiền production. Hướng dẫn: [vnpay-sandbox.md](vnpay-sandbox.md).

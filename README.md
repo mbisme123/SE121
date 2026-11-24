@@ -124,3 +124,5 @@ SRS chuẩn hiện hành: [SRS](project-support/docs/SRS.md), [truy vết](proje
 ## VNPay Sandbox
 
 Thiết lập credential Sandbox, tunnel HTTPS và lịch đối soát theo [hướng dẫn vận hành VNPay](project-support/docs/vnpay-sandbox.md). Không dùng cấu hình này cho giao dịch thật. Chỉ IPN hợp lệ ghi thanh toán; trạng thái không rõ giữ tồn để kiểm tra. Thử tay Sandbox thật vẫn phụ thuộc credential và tunnel của người vận hành.
+
+Quản trị viên dùng `/admin/payments` để xem hàng đợi, lịch chạy đối soát và ghi nhận kết quả sau khi kiểm tra trực tiếp trên VNPay Sandbox. “Ghi nhận hoàn tiền Sandbox” là xác nhận thao tác đã thực hiện bên ngoài; ứng dụng không gọi API hoàn tiền. Lịch Windows cần người vận hành cho phép đăng ký và phải được nghiệm thu bằng hai lần chạy tự động liên tiếp.

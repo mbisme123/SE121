@@ -51,3 +51,5 @@ Các chặn tối thiểu trước khi go-live: hạ tầng MySQL bền vững v
 ## VNPay Sandbox
 
 Chỉ dùng môi trường Sandbox; thanh toán thật, refund, vận hành scheduler/alert và IPN qua HTTPS công khai chưa được nghiệm thu. Theo dõi REVIEW_REQUIRED và triển khai lịch đối soát như [runbook](vnpay-sandbox.md). Kết quả giả lập không thay thế thử tay Sandbox thật.
+
+Hàng đợi ADMIN và script đăng ký Windows Task Scheduler đã được xây dựng, nhưng lịch thực chưa được đăng ký hoặc chứng minh bằng hai lần chạy tự động. Chưa có credential/tunnel Sandbox thật; không sử dụng để nhận tiền production. Kết quả hoàn tiền Sandbox chỉ là ghi nhận của quản trị viên sau thao tác bên ngoài.

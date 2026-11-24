@@ -402,3 +402,5 @@ Chi tiết ca kiểm thử và bằng chứng chạy: [VNPAY-TEST-CASES](VNPAY-T
 | FR-PAY-03 | TC-PAY-03, TC-PAY-07 | QueryDR 91 được giữ để kiểm tra thay vì tự nhả tồn |
 | FR-PAY-04 | TC-PAY-05 | Không có refund |
 | FR-PAY-05 | TC-PAY-04, TC-PAY-06 | Kiểm tra thông qua Chromium và unit test |
+| FR-PAY-06 | `payment-operations.test.mjs`, `vnpay-scheduler.test.mjs` | Hai lần chạy Windows tự động: Not run khi chưa được phép/cấu hình |
+| FR-PAY-07 | `payment-review.test.mjs`, `orders.test.mjs`, `vnpay-admin-operations.spec.ts` | Luồng tự động dùng dữ liệu giả; không chứng minh refund thật |
