@@ -27,7 +27,26 @@ test('admin reviews a Sandbox payment, validates evidence and refreshes after re
  await dialog.getByRole('button',{name:'Ghi nhận kết quả'}).click();
  await expect(page.getByText('Không có giao dịch phù hợp.')).toBeVisible();
  await page.keyboard.press('Escape');
+ await expect(page.getByRole('heading',{name:'Thanh toán VNPay Sandbox'})).toBeFocused();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+});
+
+test('admin can retry review resolution after an API error',async({page})=>{
+ const login=await page.request.post('/api/auth/login',{headers:{Origin:'http://localhost:3100'},data:{email:'test.admin@gmail.com',password:'12345678'}});expect(login.ok()).toBeTruthy();
+ const detail={txnRef:'retry123',orderId:'order1',amount:130000,paymentStatus:'REVIEW_REQUIRED',orderStatus:'PENDING',updatedAt:1,resolvedAt:null,resolution:null,resolutionRef:null,responseCode:null,transactionStatus:null,transactionNo:null,createdAt:1,expiresAt:2,resolvedBy:null,products:[],history:[]};
+ let attempts=0;
+ await page.route('**/api/admin/payments/reconcile-runs*',route=>route.fulfill({json:{ok:true,data:[]}}));
+ await page.route('**/api/admin/payments/reviews**',route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path.endsWith('/resolve')) {attempts++;return attempts===1?route.fulfill({status:409,json:{ok:false,error:{message:'Giao dịch đã thay đổi.'}}}):route.fulfill({json:{ok:true,data:{kind:'RESOLVED',review:{...detail,resolvedAt:1}}}});}
+   if(path.endsWith('/retry123'))return route.fulfill({json:{ok:true,data:detail}});
+   return route.fulfill({json:{ok:true,data:{reviews:[detail],total:1,page:1,totalPages:1}}});
+ });
+ await page.goto('/admin/payments');await page.getByRole('button',{name:/retry123/}).click();
+ const dialog=page.getByRole('dialog',{name:'Chi tiết giao dịch'});
+ await dialog.getByLabel('Ghi nhận hoàn tiền Sandbox').check();await dialog.getByLabel('Mã hồ sơ Sandbox').fill('CASE_2');await dialog.getByLabel('Tôi đã kiểm tra trực tiếp trên VNPay Sandbox').check();
+ await dialog.getByRole('button',{name:'Ghi nhận kết quả'}).click();await expect(dialog.getByText('Giao dịch đã thay đổi.')).toBeVisible();
+ await dialog.getByRole('button',{name:'Ghi nhận kết quả'}).click();await expect(dialog.getByText('Đã ghi nhận kết quả đối soát Sandbox.')).toBeVisible();expect(attempts).toBe(2);
 });
 
 test('customer cannot open the payment operations screen or read its API',async({page})=>{

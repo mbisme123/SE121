@@ -618,6 +618,8 @@ test('late IPN with reused provider transaction still quarantines and records th
   assert.equal(await paymentRepository.applyIpn({...callback,txnRef:late.payment.txnRef},now+1),'02');
   assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',late.order.id)).payment_status,'REVIEW_REQUIRED');
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-conflict-expired')).payment_review_hold,1);
+  const {getPaymentReview}=await import('../../lib/payment-review-repository.ts');
+  assert.equal((await getPaymentReview(late.payment.txnRef)).transactionNo,'77777');
   const {resolvePaymentReview}=await import('../../lib/payment-review.ts');
   assert.equal((await resolvePaymentReview({txnRef:late.payment.txnRef,resolution:'SANDBOX_REFUND_RECORDED',reference:'REFUND_1',actor:'admin-1',now:now+2})).kind,'RESOLVED');
   assert.equal(await stock('vnpay-conflict-expired-black'),8);
@@ -697,4 +699,40 @@ test('payment review resolution racing an IPN never both pays and restores the s
   const current=await stock('ops-review-race-black');
   if(saved.payment_status==='PAID'){assert.equal(ipn,'00');assert.equal(resolution.kind,'NOT_FOUND');assert.equal(current,7);}
   else {assert.equal(saved.payment_status,'REVIEW_REQUIRED');assert.equal(resolution.kind,'RESOLVED');assert.equal(ipn,'02');assert.equal(current,8);assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'ops-review-race')).payment_review_hold,1);}
+});
+
+test('payment review resolution rolls back on stock restoration failure',async()=>{
+  const {orderRepository}=await import('../../lib/order-repository.ts');
+  const {reconcileDuePayments}=await import('../../lib/payment-reconcile.ts');
+  const {resolvePaymentReview}=await import('../../lib/payment-review.ts');
+  await fixture('ops-review-overflow');
+  const now=Date.now(),vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('ops-review-overflow')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'REVIEW'})}});
+  await db.execute('UPDATE inventory SET quantity=1000000 WHERE id=?',[prefix+'ops-review-overflow']);
+  await assert.rejects(resolvePaymentReview({txnRef:placed.payment.txnRef,resolution:'SANDBOX_REFUND_RECORDED',reference:'CASE_1',actor:'admin-1',now:now+1}));
+  const saved=await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id);
+  assert.equal(saved.payment_status,'REVIEW_REQUIRED');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id=?',placed.order.id)).status,'PENDING');
+  assert.equal((await row('SELECT review_resolution_kind FROM payment_attempts WHERE order_id=?',placed.order.id)).review_resolution_kind,null);
+  assert.equal(await stock('ops-review-overflow-black'),7);
+});
+
+test('overlapping reconciliation runs claim the due payment once and both finish their audit',async()=>{
+  const {orderRepository}=await import('../../lib/order-repository.ts');
+  const {runPaymentReconciliation}=await import('../../lib/payment-operations.ts');
+  await fixture('ops-run-overlap');
+  const now=Date.now(),vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  await orderRepository.place(customer.id,parseOrderInput(body([line('ops-run-overlap')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  let release,entered,queries=0;const blocked=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);
+  const gateway={query:async()=>{queries++;entered();await blocked;return {kind:'REVIEW'};}};
+  try {
+    const first=runPaymentReconciliation({id:'ops-overlap-first',now,triggerSource:'CLI',limit:1,leaseMs:60000,gateway});
+    await started;
+    const second=await runPaymentReconciliation({id:'ops-overlap-second',now,triggerSource:'HTTP',limit:1,leaseMs:60000,gateway});
+    release();const done=await first;
+    assert.equal(queries,1);assert.equal(done.review,1);assert.equal(second.review,0);
+    const rows=await db.execute("SELECT status FROM payment_reconcile_runs WHERE id IN ('ops-overlap-first','ops-overlap-second')");
+    assert.equal(rows[0].filter(row=>row.status==='SUCCEEDED').length,2);
+  } finally {release();await db.execute("DELETE FROM payment_reconcile_runs WHERE id IN ('ops-overlap-first','ops-overlap-second')");}
 });
