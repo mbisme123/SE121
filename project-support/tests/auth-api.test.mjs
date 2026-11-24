@@ -91,6 +91,19 @@ test("production cookies stay secure except on the dedicated localhost test data
   }
 });
 
+test("explicit VNPay demo permits an HTTP session only on its declared private LAN origin", async () => {
+  const previous={node:process.env.NODE_ENV,database:process.env.DATABASE_URL,demo:process.env.VNPAY_DEMO,tmn:process.env.VNPAY_TMN_CODE,secret:process.env.VNPAY_HASH_SECRET,origin:process.env.VNPAY_DEMO_PUBLIC_ORIGIN};
+  Object.assign(process.env,{NODE_ENV:'production',DATABASE_URL:process.env.TEST_DATABASE_URL,VNPAY_DEMO:'1',VNPAY_TMN_CODE:'TEST1234',VNPAY_HASH_SECRET:'test-only-secret',VNPAY_DEMO_PUBLIC_ORIGIN:'http://192.168.1.20:3100'});
+  try {
+    const lan=await login(new Request('http://192.168.1.20:3100/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://192.168.1.20:3100'},body:JSON.stringify({email:'cookie.test@gmail.com',password})}));
+    assert.doesNotMatch(lan.headers.get('set-cookie'),/;\s*Secure/i);
+    const other=await login(new Request('http://192.168.1.21:3100/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://192.168.1.21:3100'},body:JSON.stringify({email:'cookie.test@gmail.com',password})}));
+    assert.match(other.headers.get('set-cookie'),/;\s*Secure/i);
+  } finally {
+    for(const [key,value] of Object.entries(previous)){const envKey={node:'NODE_ENV',database:'DATABASE_URL',demo:'VNPAY_DEMO',tmn:'VNPAY_TMN_CODE',secret:'VNPAY_HASH_SECRET',origin:'VNPAY_DEMO_PUBLIC_ORIGIN'}[key];if(value===undefined)delete process.env[envKey];else process.env[envKey]=value;}
+  }
+});
+
 test("auth rejects cross-origin and duplicate registration without leaking internals", async () => {
   let response = await login(
     request("/api/auth/login", { email: "an@gmail.com", password }, "", "https://evil.test"),

@@ -2617,6 +2617,28 @@ dialog[open]::backdrop { opacity: 1; }
 @media (max-width: 360px) {
   .report-filters fieldset { grid-template-columns: 1fr; }
 }
+.demo-payment-qr {
+  display: block;
+  width: min(320px, 100%);
+  height: auto;
+  margin: 24px auto;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.demo-network-address {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 13px;
+}
+.checkout details {
+  margin-top: 24px;
+}
+.checkout summary {
+  cursor: pointer;
+  font-weight: 600;
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

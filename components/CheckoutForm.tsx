@@ -7,6 +7,7 @@ import { money, type CartItem, type Product } from "../lib/catalog";
 import { parseOrderInput, type OrderInput, type OrderReceipt } from "../lib/orders";
 import { clearPending, loadPending, recoverPriceChange, savePending, type PendingState } from "../lib/cart-recovery";
 import type { PaymentRedirect } from "../lib/payment";
+import { createBrowserUuid } from "../lib/browser-id";
 
 type Props = {
   cart: CartItem[]; total: number; disabled: boolean; userId: string | null | undefined;
@@ -94,7 +95,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
       }
       const freshAttempt = saved.status === "none" && attempt.current === null;
       const input = saved.status === "pending" ? saved.input : attempt.current ?? parseOrderInput({
-        idempotencyKey: crypto.randomUUID(), paymentMethod: method,
+        idempotencyKey: createBrowserUuid(crypto), paymentMethod: method,
         fullName: String(form.get("name") || ""), phone: String(form.get("phone") || ""), address: String(form.get("address") || ""),
         items: cart.map(item => ({ ...item, productId: String(item.productId), expectedUnitPrice: products.find(product => product.id === item.productId)!.price })),
       });
