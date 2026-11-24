@@ -59,6 +59,8 @@ export function verifyVnpayQueryResponse(config: VnpayConfig, body: Record<strin
   return { responseCode: String(body.vnp_ResponseCode), transactionStatus: typeof body.vnp_TransactionStatus === "string" ? body.vnp_TransactionStatus : null, txnRef: body.vnp_TxnRef, amount: body.vnp_Amount, transactionNo: body.vnp_TransactionNo };
 }
 export function getVnpayClientIp(headers: Headers, trustProxy: boolean) {
-  const forwarded = trustProxy ? headers.get("x-forwarded-for")?.trim() : undefined;
-  return forwarded && isIP(forwarded) ? forwarded : "127.0.0.1";
+  const forwarded = trustProxy ? headers.get("x-forwarded-for") : null;
+  if (!forwarded || forwarded.length > 512) return "127.0.0.1";
+  const hops = forwarded.split(",").map(hop => hop.trim());
+  return hops.length <= 10 && hops.every(hop => isIP(hop)) ? hops[0] : "127.0.0.1";
 }

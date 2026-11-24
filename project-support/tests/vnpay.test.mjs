@@ -74,7 +74,10 @@ test('forwarded client IP is only accepted from a configured trusted proxy', asy
   const { getVnpayClientIp } = await import('../../lib/vnpay.ts');
   assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':'203.0.113.5' }), false), '127.0.0.1');
   assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':'203.0.113.5' }), true), '203.0.113.5');
-  assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':'203.0.113.5, 198.51.100.9' }), true), '127.0.0.1');
+  assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':'203.0.113.5, 198.51.100.9' }), true), '203.0.113.5');
+  assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':' 2001:db8::1 , 198.51.100.9 ' }), true), '2001:db8::1');
+  for (const header of ['203.0.113.5,not-ip','203.0.113.5,',Array(11).fill('127.0.0.1').join(','),'1'.repeat(513)])
+    assert.equal(getVnpayClientIp(new Headers({ 'x-forwarded-for':header }), true), '127.0.0.1');
 });
 
 test('duplicate hashes and unknown callback fields are rejected', () => {
