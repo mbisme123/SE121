@@ -21,6 +21,7 @@ async function row(sql, ...values) { const [rows] = await db.execute(sql, values
 const prefix = "taskfive-orders-";
 async function clean() {
   await db.execute("DELETE FROM sale_events WHERE id LIKE ?", [prefix + "%"]);
+  await db.execute("DELETE FROM payment_review_resolution_events WHERE attempt_id IN (SELECT id FROM payment_attempts WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?)))", [prefix + "%"]);
   await db.execute("DELETE FROM payment_attempts WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_lifecycle WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
@@ -588,7 +589,7 @@ test('late successful IPN after actual expiry quarantines the affected product f
   assert.equal(next.status,409);
   assert.equal(await stock('vnpay-late-hold-black'),8);
   const { releaseReviewedStock } = await import('../../lib/payment-review.ts');
-  assert.equal(await releaseReviewedStock(placed.payment.txnRef,now+2,'operator1','ticket1'),true);
+  assert.equal(await releaseReviewedStock(placed.payment.txnRef,now+2,'operator1','ticket1','NO_CHARGE_CONFIRMED'),true);
   const review = await row('SELECT review_resolved_by,review_resolution_ref FROM payment_attempts WHERE order_id=?',placed.order.id);
   assert.equal(review.review_resolved_by,'operator1');
   assert.equal(review.review_resolution_ref,'ticket1');
@@ -596,6 +597,11 @@ test('late successful IPN after actual expiry quarantines the affected product f
   assert.equal((await catalogReader.published()).some(item=>item.id===prefix+'vnpay-late-hold'),true);
   assert.equal(await paymentRepository.applyIpn({txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'789123',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'},now+3),'02');
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-late-hold')).payment_review_hold,0);
+  assert.equal(await paymentRepository.applyIpn({txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'789124',bankCode:'NCB',cardType:'ATM',payDate:'20261122123500'},now+4),'02');
+  assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-late-hold')).payment_review_hold,1);
+  assert.equal((await row('SELECT review_resolution_kind FROM payment_attempts WHERE order_id=?',placed.order.id)).review_resolution_kind,null);
+  const evidence=await row('SELECT COUNT(*) AS count FROM payment_review_resolution_events WHERE attempt_id=(SELECT id FROM payment_attempts WHERE order_id=?)',placed.order.id);
+  assert.equal(Number(evidence.count),1);
 });
 
 test('late IPN with reused provider transaction still quarantines and records the conflict', async () => {
@@ -612,6 +618,10 @@ test('late IPN with reused provider transaction still quarantines and records th
   assert.equal(await paymentRepository.applyIpn({...callback,txnRef:late.payment.txnRef},now+1),'02');
   assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',late.order.id)).payment_status,'REVIEW_REQUIRED');
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-conflict-expired')).payment_review_hold,1);
+  const {resolvePaymentReview}=await import('../../lib/payment-review.ts');
+  assert.equal((await resolvePaymentReview({txnRef:late.payment.txnRef,resolution:'SANDBOX_REFUND_RECORDED',reference:'REFUND_1',actor:'admin-1',now:now+2})).kind,'RESOLVED');
+  assert.equal(await stock('vnpay-conflict-expired-black'),8);
+  assert.equal((await row('SELECT review_resolution_kind FROM payment_attempts WHERE order_id=?',late.order.id)).review_resolution_kind,'SANDBOX_REFUND_RECORDED');
 });
 
 test('stock remains quarantined until every late-payment incident for the product is resolved', async () => {
@@ -627,11 +637,11 @@ test('stock remains quarantined until every late-payment incident for the produc
   const callback={amount:first.order.total,responseCode:'00',transactionStatus:'00',bankCode:null,cardType:null,payDate:null};
   await paymentRepository.applyIpn({...callback,txnRef:first.payment.txnRef,transactionNo:'987001'},now+1);
   await paymentRepository.applyIpn({...callback,txnRef:second.payment.txnRef,transactionNo:'987002'},now+1);
-  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1'),true);
+  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1','NO_CHARGE_CONFIRMED'),true);
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,1);
-  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+3,'operator1','ticket1'),true);
+  assert.equal(await releaseReviewedStock(first.payment.txnRef,now+3,'operator1','ticket1','NO_CHARGE_CONFIRMED'),true);
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,1);
-  assert.equal(await releaseReviewedStock(second.payment.txnRef,now+4,'operator1','ticket2'),true);
+  assert.equal(await releaseReviewedStock(second.payment.txnRef,now+4,'operator1','ticket2','NO_CHARGE_CONFIRMED'),true);
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-two-incidents')).payment_review_hold,0);
 });
 
@@ -647,8 +657,27 @@ test('concurrent release and a new late IPN keep product blocked for the unresol
   await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'EXPIRED'})}});
   const callback={amount:first.order.total,responseCode:'00',transactionStatus:'00',bankCode:null,cardType:null,payDate:null};
   await paymentRepository.applyIpn({...callback,txnRef:first.payment.txnRef,transactionNo:'876001'},now+1);
-  const [released,ipn]=await Promise.all([releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1'),paymentRepository.applyIpn({...callback,txnRef:second.payment.txnRef,transactionNo:'876002'},now+2)]);
+  const [released,ipn]=await Promise.all([releaseReviewedStock(first.payment.txnRef,now+2,'operator1','ticket1','NO_CHARGE_CONFIRMED'),paymentRepository.applyIpn({...callback,txnRef:second.payment.txnRef,transactionNo:'876002'},now+2)]);
   assert.equal(released,true); assert.equal(ipn,'02');
   assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',second.order.id)).payment_status,'REVIEW_REQUIRED');
   assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'vnpay-review-race')).payment_review_hold,1);
+});
+
+test('payment review resolution records explicit evidence and restores a held order once', async () => {
+  const {orderRepository}=await import('../../lib/order-repository.ts');
+  const {reconcileDuePayments}=await import('../../lib/payment-reconcile.ts');
+  const {resolvePaymentReview}=await import('../../lib/payment-review.ts');
+  await fixture('ops-review-pending');
+  const now=Date.now(), vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('ops-review-pending')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'REVIEW'})}});
+  const input={txnRef:placed.payment.txnRef,resolution:'NO_CHARGE_CONFIRMED',reference:'CASE_123',actor:'admin-123',now:now+1000};
+  assert.equal((await resolvePaymentReview(input)).kind,'RESOLVED');
+  assert.equal(await stock('ops-review-pending-black'),8);
+  assert.equal((await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id)).payment_status,'EXPIRED');
+  const attempt=await row('SELECT status,review_resolution_kind,review_resolution_ref,review_resolved_by FROM payment_attempts WHERE order_id=?',placed.order.id);
+  assert.deepEqual(attempt,{status:'REVIEW_REQUIRED',review_resolution_kind:'NO_CHARGE_CONFIRMED',review_resolution_ref:'CASE_123',review_resolved_by:'admin-123'});
+  assert.equal((await resolvePaymentReview(input)).kind,'REPLAY');
+  assert.equal((await resolvePaymentReview({...input,reference:'DIFFERENT'})).kind,'CONFLICT');
+  assert.equal(await stock('ops-review-pending-black'),8);
 });
