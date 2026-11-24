@@ -4,7 +4,7 @@ import { completeDemoPayment, getDemoPayment } from '../../../../../../lib/vnpay
 
 export const runtime='nodejs';
 function claims(token:string|null) {
-  return token ? verifyDemoScanToken(token,{now:Date.now(),secret:process.env.VNPAY_HASH_SECRET??''}) : null;
+  return token ? verifyDemoScanToken(token,{now:Date.now(),secret:process.env.VNPAY_DEMO_SCAN_SECRET??''}) : null;
 }
 export async function GET(request:Request) {
   if (!isVnpayDemo(process.env)) return error('NOT_FOUND','Không tìm thấy.',404);

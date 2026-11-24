@@ -1,11 +1,11 @@
 import QRCode from 'qrcode';
-import { getDemoPublicOrigin } from './vnpay-demo.ts';
+import { isDemoLanOrigin } from './vnpay-demo.ts';
 
 export function createDemoScanUrl(input:{origin:string;token:string}) {
   if (!/^[A-Za-z0-9_.-]{1,512}$/.test(input.token)) throw new Error('Invalid demo scan token');
   let origin:URL;
   try { origin=new URL(input.origin); } catch { throw new Error('Invalid demo origin'); }
-  if (origin.protocol !== 'http:' || origin.username || origin.password || origin.pathname !== '/' || origin.search || origin.hash || origin.port !== '3100' || getDemoPublicOrigin(origin.hostname) !== origin.origin) throw new Error('Invalid demo origin');
+  if (!isDemoLanOrigin(input.origin)) throw new Error('Invalid demo origin');
   const target=new URL('/payment/vnpay/demo/scan',origin);
   target.searchParams.set('token',input.token);
   return target.toString();

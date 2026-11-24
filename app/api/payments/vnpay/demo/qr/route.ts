@@ -18,7 +18,7 @@ export async function GET(request:Request) {
     if (!origin) return error('LAN_UNAVAILABLE','Không tìm thấy địa chỉ mạng nội bộ.',503);
     const now=Date.now(), expiresAt=Math.min(payment.expiresAt,now+900_000);
     if (expiresAt<=now) return error('EXPIRED','Giao dịch đã hết hạn.',409);
-    const token=createDemoScanToken({txnRef,expiresAt,now,secret:process.env.VNPAY_HASH_SECRET!});
+    const token=createDemoScanToken({txnRef,expiresAt,now,secret:process.env.VNPAY_DEMO_SCAN_SECRET!});
     const scanUrl=createDemoScanUrl({origin,token});
     return Response.json({data:{qrDataUrl:await createDemoQrDataUrl(scanUrl),scanUrl,expiresAt}},{headers:noStore()});
   } catch { return error('PAYMENT_FAILED','Không thể tạo mã QR.',500); }
