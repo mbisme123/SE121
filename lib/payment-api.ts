@@ -3,7 +3,7 @@ import { paymentRepository } from "./payment-repository.ts";
 import { authService } from "./auth-server.ts";
 import { cookieValue, error, noStore } from "./http.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { reconcileDuePayments } from "./payment-reconcile.ts";
+import { runPaymentReconciliation } from "./payment-operations.ts";
 import { createVnpayGateway } from "./payment-gateway.ts";
 
 const messages = {"00":"Confirm Success", "01":"Order not found", "02":"Order already confirmed", "04":"Invalid amount", "97":"Invalid signature", "99":"Unknown error"} as const;
@@ -47,7 +47,7 @@ export async function reconcilePaymentsPOST(request: Request) {
   try {
     const config = loadVnpayConfig(process.env);
     if (!config) return error("PAYMENT_UNAVAILABLE", "Thanh toán chưa khả dụng.", 503);
-    const summary = await reconcileDuePayments({now:Date.now(),limit:100,leaseMs:60000,gateway:createVnpayGateway(config)});
-    return Response.json({ok:true,data:summary},{headers:noStore()});
+    const run = await runPaymentReconciliation({now:Date.now(),triggerSource:"HTTP",limit:100,leaseMs:60000,gateway:createVnpayGateway(config)});
+    return Response.json({ok:true,data:{paid:run.paid,expired:run.expired,review:run.review,errors:run.errors}},{headers:noStore()});
   } catch { return error("PAYMENT_FAILED", "Không thể đối soát giao dịch.", 500); }
 }
