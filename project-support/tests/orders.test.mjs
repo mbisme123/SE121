@@ -681,3 +681,20 @@ test('payment review resolution records explicit evidence and restores a held or
   assert.equal((await resolvePaymentReview({...input,reference:'DIFFERENT'})).kind,'CONFLICT');
   assert.equal(await stock('ops-review-pending-black'),8);
 });
+
+test('payment review resolution racing an IPN never both pays and restores the same stock',async()=>{
+  const {orderRepository}=await import('../../lib/order-repository.ts');
+  const {paymentRepository}=await import('../../lib/payment-repository.ts');
+  const {reconcileDuePayments}=await import('../../lib/payment-reconcile.ts');
+  const {resolvePaymentReview}=await import('../../lib/payment-review.ts');
+  await fixture('ops-review-race');
+  const now=Date.now(),vnpay={tmnCode:'TEST1234',hashSecret:'test-only-secret',paymentUrl:'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',returnUrl:'https://example.test/payment/vnpay/return',queryUrl:'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction',serverIp:'127.0.0.1',trustProxy:false};
+  const placed=await orderRepository.place(customer.id,parseOrderInput(body([line('ops-review-race')],{paymentMethod:'VNPAY'})),{now:now-1000000,clientIp:'127.0.0.1',vnpay});
+  await reconcileDuePayments({now,limit:100,leaseMs:60000,gateway:{query:async()=>({kind:'REVIEW'})}});
+  const callback={txnRef:placed.payment.txnRef,amount:placed.order.total,responseCode:'00',transactionStatus:'00',transactionNo:'998877',bankCode:null,cardType:null,payDate:null};
+  const [resolution,ipn]=await Promise.all([resolvePaymentReview({txnRef:placed.payment.txnRef,resolution:'NO_CHARGE_CONFIRMED',reference:'CASE_RACE',actor:'admin-1',now:now+1}),paymentRepository.applyIpn(callback,now+1)]);
+  const saved=await row('SELECT payment_status FROM orders WHERE id=?',placed.order.id);
+  const current=await stock('ops-review-race-black');
+  if(saved.payment_status==='PAID'){assert.equal(ipn,'00');assert.equal(resolution.kind,'NOT_FOUND');assert.equal(current,7);}
+  else {assert.equal(saved.payment_status,'REVIEW_REQUIRED');assert.equal(resolution.kind,'RESOLVED');assert.equal(ipn,'02');assert.equal(current,8);assert.equal((await row('SELECT payment_review_hold FROM inventory WHERE id=?',prefix+'ops-review-race')).payment_review_hold,1);}
+});
