@@ -19,6 +19,7 @@
     "db:test:backup": "node --env-file-if-exists=.env.local scripts/backup-database.mjs --url-env TEST_DATABASE_URL",
     "db:test:restore": "node --env-file-if-exists=.env.local scripts/restore-database.mjs --url-env TEST_DATABASE_URL",
     "test:app": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs",
+    "demo:vnpay": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs --vnpay-demo",
     "payments:vnpay:reconcile": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/reconcile-vnpay-payments.mjs",
     "payments:vnpay:schedule:register": "powershell.exe -NoProfile -NonInteractive -File scripts/register-vnpay-reconcile-task.ps1 -Action register",
     "payments:vnpay:schedule:remove": "powershell.exe -NoProfile -NonInteractive -File scripts/register-vnpay-reconcile-task.ps1 -Action remove",

@@ -26,6 +26,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
   const [message, setMessage] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
   const [vnpayAvailable, setVnpayAvailable] = useState(false);
+  const [vnpayDemo, setVnpayDemo] = useState(false);
   const [method, setMethod] = useState<"CASH" | "VNPAY">("CASH");
   const attempt = useRef<OrderInput | null>(null);
   const inFlight = useRef(false);
@@ -37,7 +38,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
     const controller = new AbortController();
     fetch("/api/payments/vnpay/availability", {signal:controller.signal,cache:"no-store"})
       .then(response => response.ok ? response.json() : {available:false})
-      .then(body => { if (!controller.signal.aborted) setVnpayAvailable(body.available === true); })
+      .then(body => { if (!controller.signal.aborted) { setVnpayAvailable(body.available === true); setVnpayDemo(body.demo === true); } })
       .catch(() => { if (!controller.signal.aborted) setVnpayAvailable(false); });
     return () => controller.abort();
   }, []);
@@ -149,7 +150,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
         clearPending(window.sessionStorage, userId);
         attempt.current = null;
         setPending({status:"none"});
-        if (payment) window.location.assign(payment.paymentUrl);
+        if (payment) window.location.assign(vnpayDemo ? `/payment/vnpay/demo?txnRef=${encodeURIComponent(payment.txnRef)}` : payment.paymentUrl);
         return;
       }
       clearPending(window.sessionStorage, userId);
@@ -182,7 +183,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
         <label>Địa chỉ giao hàng<input name="address" autoComplete="street-address" placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố" required minLength={5} maxLength={250} /></label>
         <fieldset><legend>Phương thức thanh toán</legend>
           <label className="cash-payment"><input type="radio" name="paymentMethod" value="CASH" checked={method === "CASH"} onChange={()=>setMethod("CASH")} /><span><strong>Thanh toán bằng tiền mặt</strong><small>Trả tiền khi nhận hàng (COD).</small></span></label>
-          <label className="cash-payment"><input type="radio" name="paymentMethod" value="VNPAY" checked={method === "VNPAY"} disabled={!vnpayAvailable} onChange={()=>setMethod("VNPAY")} /><span><strong>VNPay Sandbox</strong><small>Bạn sẽ được chuyển tới môi trường thử nghiệm VNPay.</small></span></label>
+          <label className="cash-payment"><input type="radio" name="paymentMethod" value="VNPAY" checked={method === "VNPAY"} disabled={!vnpayAvailable} onChange={()=>setMethod("VNPAY")} /><span><strong>{vnpayDemo ? 'VNPay giả lập' : 'VNPay Sandbox'}</strong><small>{vnpayDemo ? 'Chỉ trình diễn, không chuyển tiền thật.' : 'Bạn sẽ được chuyển tới môi trường thử nghiệm VNPay.'}</small></span></label>
           {!vnpayAvailable && <p>Thanh toán VNPay hiện chưa khả dụng.</p>}
         </fieldset>
       </fieldset>

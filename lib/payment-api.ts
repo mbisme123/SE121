@@ -5,6 +5,7 @@ import { cookieValue, error, noStore } from "./http.ts";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { runPaymentReconciliation } from "./payment-operations.ts";
 import { createVnpayGateway } from "./payment-gateway.ts";
+import { isVnpayDemo } from "./vnpay-demo.ts";
 
 const messages = {"00":"Confirm Success", "01":"Order not found", "02":"Order already confirmed", "04":"Invalid amount", "97":"Invalid signature", "99":"Unknown error"} as const;
 function response(code: keyof typeof messages) {
@@ -35,7 +36,7 @@ export async function paymentStatusGET(request: Request) {
   } catch { return error("PAYMENT_FAILED", "Không thể xem trạng thái giao dịch.", 500); }
 }
 export function vnpayAvailabilityGET() {
-  try { return Response.json({available:!!loadVnpayConfig(process.env) && !!process.env.PAYMENT_CRON_SECRET}, {headers:noStore()}); }
+  try { return Response.json({available:!!loadVnpayConfig(process.env) && !!process.env.PAYMENT_CRON_SECRET,demo:isVnpayDemo(process.env)}, {headers:noStore()}); }
   catch { return Response.json({available:false}, {headers:noStore()}); }
 }
 export async function reconcilePaymentsPOST(request: Request) {
