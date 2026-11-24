@@ -124,3 +124,35 @@ test("sale event migration is repeatable, preserves commerce data, and guards do
     }
   }
 });
+
+test('VNPay operations migration preserves legacy audit and enforces safe run records', async () => {
+  const testPool=createPool({uri:url,supportBigNumbers:true,bigNumberStrings:true});
+  const db=await testPool.getConnection();
+  const sql=async direction=>await readFile(new URL(`../../database/migrations/005_vnpay_operations.${direction}.sql`,import.meta.url),'utf8');
+  const run=async direction=>{for(const statement of (await sql(direction)).split(';').map(x=>x.trim()).filter(Boolean)) await db.query(statement);};
+  const user='ops-migration-test-user', order='ops-migration-test-order';
+  try {
+    await db.query('SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()');
+    await run('down');
+    await db.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES (?, 'Test User','ops-migration-test@gmail.com','test','CUSTOMER',0)",[user]);
+    await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?,?,?,?,'Test User','0900000000','test address','VNPAY','REVIEW_REQUIRED',5000,0,5000,0)",[order,user,order,'0'.repeat(64)]);
+    await db.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at,review_resolved_at,review_resolved_by,review_resolution_ref) VALUES ('ops-legacy',?,'VNPAY','opslegacy',5000,'REVIEW_REQUIRED','https://example.test',1,2,3,4,'operator1','case1')",[order]);
+    await run('up'); await run('up');
+    const [legacy]=await db.execute("SELECT review_resolution_kind AS kind,review_resolved_by AS actor,review_resolution_ref AS reference FROM payment_attempts WHERE id='ops-legacy'");
+    assert.deepEqual(legacy[0],{kind:'LEGACY_MANUAL_REVIEW',actor:'operator1',reference:'case1'});
+    await assert.rejects(db.execute("UPDATE payment_attempts SET review_resolution_kind=NULL WHERE id='ops-legacy'"));
+    await assert.rejects(db.execute("INSERT INTO payment_reconcile_runs (id,trigger_source,started_at,status) VALUES ('invalid','INVALID',1,'RUNNING')"));
+    await assert.rejects(db.execute("INSERT INTO payment_reconcile_runs (id,trigger_source,started_at,status) VALUES ('invalid','CLI',1,'BAD')"));
+    await assert.rejects(db.execute("INSERT INTO payment_reconcile_runs (id,trigger_source,started_at,finished_at,status) VALUES ('invalid','CLI',1,2,'FAILED')"));
+    await assert.rejects(db.execute("INSERT INTO payment_reconcile_runs (id,trigger_source,started_at,status,paid_count) VALUES ('invalid','CLI',1,'RUNNING',-1)"));
+    await db.query("SET @FORME_TEST_DATABASE = 'wrong_test'");
+    await assert.rejects(run('down'),/forme_down_migration_requires_test_database/);
+    await db.query('SET @FORME_TEST_DATABASE = DATABASE()');
+    await run('down');
+    const [columns]=await db.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='payment_attempts' AND column_name='review_resolution_kind'");
+    assert.equal(columns.length,0);
+  } finally {
+    try { await db.execute("DELETE FROM payment_attempts WHERE id='ops-legacy'"); await db.execute('DELETE FROM orders WHERE id=?',[order]); await db.execute('DELETE FROM users WHERE id=?',[user]); await run('up'); }
+    finally { db.release(); await testPool.end(); }
+  }
+});

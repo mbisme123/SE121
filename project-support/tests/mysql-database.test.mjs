@@ -43,6 +43,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "order_lifecycle",
     "orders",
     "payment_attempts",
+    "payment_reconcile_runs",
     "sale_event_products",
     "sale_events",
     "sessions",
@@ -106,9 +107,12 @@ test("VNPay migration preserves paid COD and refuses rollback with online orders
   const connection = await database.getPool().getConnection();
   const up = await readFile(new URL("../../database/migrations/004_vnpay_payments.up.sql", import.meta.url), "utf8");
   const down = await readFile(new URL("../../database/migrations/004_vnpay_payments.down.sql", import.meta.url), "utf8");
+  const down005 = await readFile(new URL("../../database/migrations/005_vnpay_operations.down.sql", import.meta.url), "utf8");
+  const up005 = await readFile(new URL("../../database/migrations/005_vnpay_operations.up.sql", import.meta.url), "utf8");
   const userId = "vnpay-migration-test-user", orderId = "vnpay-migration-test-order";
   try {
     await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
+    await runSql(connection, down005);
     await runSql(connection, down);
     await connection.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES (?, 'Test User', 'vnpay-migration-test@gmail.com', 'fixture', 'CUSTOMER', 0)", [userId]);
     await connection.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?,?,?,?,'Test User','0900000000','test address','CASH','PENDING',10000,0,10000,0)", [orderId,userId,orderId,'0'.repeat(64)]);
@@ -133,6 +137,7 @@ test("VNPay migration preserves paid COD and refuses rollback with online orders
     await connection.execute("DELETE FROM order_lifecycle WHERE order_id=?", [orderId]);
     await connection.execute("DELETE FROM orders WHERE id=?", [orderId]);
     await connection.execute("DELETE FROM users WHERE id=?", [userId]);
+    await runSql(connection, up005);
     connection.release();
   }
 });
@@ -177,7 +182,7 @@ test("MySQL identifiers and idempotency keys are case-sensitive while email is n
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downMigrations = await Promise.all(["004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+  const downMigrations = await Promise.all(["005_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
     name,
     sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
   })));

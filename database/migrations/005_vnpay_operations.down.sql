@@ -1,0 +1,13 @@
+SET @forme_down_guard = IF(DATABASE() REGEXP '_test$' AND COALESCE(@FORME_ALLOW_TEST_DOWN,0)=1 AND COALESCE(@FORME_TEST_DATABASE,'')=DATABASE(), 'SELECT 1', 'SELECT * FROM forme_down_migration_requires_test_database');
+PREPARE forme_down_guard FROM @forme_down_guard;
+EXECUTE forme_down_guard;
+DEALLOCATE PREPARE forme_down_guard;
+DROP TABLE IF EXISTS payment_reconcile_runs;
+SET @operations_sql = IF(EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='payment_attempts' AND constraint_name='payment_review_resolution_check'), 'ALTER TABLE payment_attempts DROP CHECK payment_review_resolution_check', 'SELECT 1');
+PREPARE operations_stmt FROM @operations_sql;
+EXECUTE operations_stmt;
+DEALLOCATE PREPARE operations_stmt;
+SET @operations_sql = IF(EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='payment_attempts' AND column_name='review_resolution_kind'), 'ALTER TABLE payment_attempts DROP COLUMN review_resolution_kind', 'SELECT 1');
+PREPARE operations_stmt FROM @operations_sql;
+EXECUTE operations_stmt;
+DEALLOCATE PREPARE operations_stmt;
