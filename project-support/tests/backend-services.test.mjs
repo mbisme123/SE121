@@ -58,14 +58,19 @@ test("auth service works with independent repositories and preserves session own
     find(token) { return this.tokens.get(token) || null; },
   };
   const service = createAuthService({
-    users: {
-      createCustomer(input) { assert.equal(input.role, undefined); assert.equal(input.password, undefined); assert.equal(input.passwordHash, "hashed"); return user; },
-      createManaged() { throw new Error("Customers must not reach managed writes"); },
-      findCredentials() { return { ...user, passwordHash: "hashed", privateAddress: "must stay private" }; },
+    users: { findCredentials() { return { ...user, passwordHash: "hashed", privateAddress: "must stay private" }; } },
+    sessions: { find: token => sessions.find(token), delete: token => sessions.delete(token) },
+    attempts: { reserve: () => 0 },
+    unitOfWork: {
+      run: work => work({
+        users: {
+          createCustomer(input) { assert.equal(input.role, undefined); assert.equal(input.password, undefined); assert.equal(input.passwordHash, "hashed"); return user; },
+          createManaged() { throw new Error("Customers must not reach managed writes"); },
+        },
+        sessions,
+        attempts: { clear: () => calls.push("cleared") },
+      }),
     },
-    sessions,
-    attempts: { reserve: () => 0, clear: () => calls.push("cleared") },
-    transaction: work => work(),
     passwords: { hash: async () => "hashed", verify: async () => true },
   });
   assert.deepEqual(await service.session("old-token"), user);
@@ -131,10 +136,10 @@ test("auth service throttles before credential lookup and still hashes unknown-u
   let retry = 60;
   let lookedUp = 0, hashed = 0, failed = 0;
   const service = createAuthService({
-    users: { createCustomer() {}, createManaged() {}, findCredentials() { lookedUp++; return undefined; } },
-    sessions: { create() { throw new Error("No session for an invalid login"); }, delete() {}, find() { return null; } },
-    attempts: { reserve: () => { if (!retry) failed++; return retry; }, clear() {} },
-    transaction: work => work(),
+    users: { findCredentials() { lookedUp++; return undefined; } },
+    sessions: { delete() {}, find() { return null; } },
+    attempts: { reserve: () => { if (!retry) failed++; return retry; } },
+    unitOfWork: { run() { assert.fail("Invalid login must not change sessions"); } },
     passwords: { hash: async () => { hashed++; return "hashed"; }, verify: async () => false },
   });
   const input = { email: "missing@gmail.com", password: "12345678" };

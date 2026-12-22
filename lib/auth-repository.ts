@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { getPool, withTransaction } from "./database.ts";
 import { SESSION_SECONDS } from "./session-config.ts";
 import type { PublicUser, Role } from "./auth.ts";
-import { DuplicateEmailError, type UserRepository, type SessionRepository, type LoginAttemptRepository } from "./backend-contracts.ts";
+import { DuplicateEmailError, type AuthUnitOfWork, type UserRepository, type SessionRepository, type LoginAttemptRepository } from "./backend-contracts.ts";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -154,22 +154,45 @@ function duplicateEmail(cause: unknown) {
   return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "ER_DUP_ENTRY";
 }
 
-export const userRepository: UserRepository = {
-  createCustomer: createUser,
-  async createManaged(input, connection) {
-    try { return await createManagedUser(input, connection); }
-    catch (cause) {
-      if (duplicateEmail(cause)) throw new DuplicateEmailError();
-      throw cause;
-    }
-  },
-  async findCredentials(email, connection) {
-    const row = await findUserWithPassword(email, connection);
-    return row ? { ...toPublicUser(row), passwordHash: row.password_hash } : undefined;
-  },
-};
+function createUserRepository(connection?: PoolConnection): UserRepository {
+  return {
+    async createCustomer(input) {
+      try { return await createUser(input, connection); }
+      catch (cause) {
+        if (duplicateEmail(cause)) throw new DuplicateEmailError();
+        throw cause;
+      }
+    },
+    async createManaged(input) {
+      try { return await createManagedUser(input, connection); }
+      catch (cause) {
+        if (duplicateEmail(cause)) throw new DuplicateEmailError();
+        throw cause;
+      }
+    },
+    async findCredentials(email) {
+      const row = await findUserWithPassword(email, connection);
+      return row ? { ...toPublicUser(row), passwordHash: row.password_hash } : undefined;
+    },
+  };
+}
+
+export const userRepository = createUserRepository();
 export const sessionRepository: SessionRepository = { create: createSession, delete: deleteSession, find: findUserBySession };
 export const loginAttemptRepository: LoginAttemptRepository = {
   reserve(email) { return withTransaction(connection => reserveLoginFailure(email, connection)); },
   clear: clearLoginFailures,
+};
+
+export const authUnitOfWork: AuthUnitOfWork = {
+  run(work) {
+    return withTransaction(connection => work({
+      users: createUserRepository(connection),
+      sessions: {
+        create: userId => createSession(userId, connection),
+        delete: token => deleteSession(token, connection),
+      },
+      attempts: { clear: email => clearLoginFailures(email, connection) },
+    }));
+  },
 };

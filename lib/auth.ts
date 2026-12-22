@@ -77,6 +77,17 @@ export function parseLoginInput(value: unknown) {
   return email && password.length >= 8 && password.length <= 128 ? { email, password } : null;
 }
 
+export function parseGoogleIdentityInput(value: unknown) {
+  if (!isRecord(value)) return null;
+  const email = normalizeEmail(value.email);
+  if (!email) return null;
+  const rawName = typeof value.fullName === "string" ? value.fullName.trim() : "";
+  const fallback = email.split("@")[0].replace(/[._-]+/g, " ").trim();
+  const fullName = rawName || (fallback.length >= 2 ? fallback.slice(0, 100) : `${fallback || "Khách"} Google`);
+  if (fullName.length < 2 || fullName.length > 100) return null;
+  return { email, fullName };
+}
+
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);
   const key = await deriveKey(password, salt, 64, {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getPool, withTransaction } from "../lib/database.ts";
+import { getPool, runMigrations, withTransaction } from "../lib/database.ts";
 
 if (process.env.NODE_ENV && !["development", "test"].includes(process.env.NODE_ENV)) throw new Error("Order seed is only available in development or test");
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required");
@@ -7,6 +7,7 @@ const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathna
 if (!/_(?:dev|test)$/.test(databaseName)) throw new Error("DATABASE_URL database name must end in _dev or _test");
 const pool = getPool();
 try {
+  await runMigrations(pool);
   const result = await withTransaction(async db => {
     const [customers] = await db.execute("SELECT id, email FROM users WHERE role = 'CUSTOMER' AND email LIKE 'forme.demo.%@gmail.com' ORDER BY email FOR UPDATE");
     const [variants] = await db.execute(`SELECT i.id, i.name, i.price, c.name AS color, s.size

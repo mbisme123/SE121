@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { getPool, withTransaction } from "../lib/database.ts";
+import { getPool, runMigrations, withTransaction } from "../lib/database.ts";
 import { inventorySizes, normalizeInventorySearch, parseInventoryInput } from "../lib/inventory.ts";
 import sharp from "sharp";
 
@@ -10,6 +10,7 @@ const databaseName = decodeURIComponent(new URL(process.env.DATABASE_URL).pathna
 if (!/_(?:dev|test)$/.test(databaseName)) throw new Error("DATABASE_URL database name must end in _dev or _test");
 const pool = getPool();
 try {
+  await runMigrations(pool);
   const manifest = JSON.parse(readFileSync(new URL("../assets/catalog/manifest.json", import.meta.url), "utf8"));
   const prepared = [];
   for (const item of manifest) {

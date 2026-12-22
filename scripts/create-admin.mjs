@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, parseRegistrationInput } from "../lib/auth.ts";
-import { getPool } from "../lib/database.ts";
+import { getPool, runMigrations } from "../lib/database.ts";
 
 const input = parseRegistrationInput({
   fullName: process.env.ADMIN_NAME,
@@ -18,6 +18,7 @@ let pool;
 let failed = false;
 try {
   pool = getPool();
+  await runMigrations(pool);
   await pool.execute(
     "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'ADMIN', ?)",
     [randomUUID(), input.fullName, input.email, await hashPassword(input.password), Date.now()],

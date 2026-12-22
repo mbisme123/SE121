@@ -1,4 +1,4 @@
-import type { PublicUser, parseRegistrationInput, parseManagedUserInput, parseLoginInput } from "./auth.ts";
+import type { PublicUser, parseRegistrationInput, parseManagedUserInput, parseLoginInput, parseGoogleIdentityInput } from "./auth.ts";
 import type { InventoryColor, InventoryItem, InventorySubmission } from "./inventory.ts";
 import type { OrderInput, OrderReceipt } from "./orders.ts";
 import type { HistoryScope, HistoryFilters, OrderHistoryPage, OrderHistoryDetail, OrderCustomer } from "./order-history.ts";
@@ -27,6 +27,7 @@ export interface OrderRepository {
 export type RegistrationInput = NonNullable<ReturnType<typeof parseRegistrationInput>>;
 export type ManagedUserInput = NonNullable<ReturnType<typeof parseManagedUserInput>>;
 export type LoginInput = NonNullable<ReturnType<typeof parseLoginInput>>;
+export type GoogleIdentityInput = NonNullable<ReturnType<typeof parseGoogleIdentityInput>>;
 export type CredentialUser = PublicUser & { passwordHash: string };
 export type ManagedUserRecord = { fullName: string; email: string; passwordHash: string } & (
   | { role: "CUSTOMER" }
@@ -35,18 +36,26 @@ export type ManagedUserRecord = { fullName: string; email: string; passwordHash:
 export class DuplicateEmailError extends Error {}
 
 export interface UserRepository {
-  createCustomer(input: { fullName: string; email: string; passwordHash: string }, connection?: PoolConnection): Promise<PublicUser>;
-  createManaged(input: ManagedUserRecord, connection?: PoolConnection): Promise<PublicUser>;
-  findCredentials(email: string, connection?: PoolConnection): Promise<CredentialUser | undefined>;
+  createCustomer(input: { fullName: string; email: string; passwordHash: string }): Promise<PublicUser>;
+  createManaged(input: ManagedUserRecord): Promise<PublicUser>;
+  findCredentials(email: string): Promise<CredentialUser | undefined>;
 }
 export interface SessionRepository {
-  create(userId: string, connection?: PoolConnection): Promise<string>;
-  delete(token: string | undefined, connection?: PoolConnection): Promise<void>;
-  find(token: string | undefined, connection?: PoolConnection): Promise<PublicUser | null>;
+  create(userId: string): Promise<string>;
+  delete(token: string | undefined): Promise<void>;
+  find(token: string | undefined): Promise<PublicUser | null>;
 }
 export interface LoginAttemptRepository {
-  reserve(email: string, connection?: PoolConnection): Promise<number>;
-  clear(email: string, connection?: PoolConnection): Promise<void>;
+  reserve(email: string): Promise<number>;
+  clear(email: string): Promise<void>;
+}
+export interface AuthTransaction {
+  users: UserRepository;
+  sessions: Pick<SessionRepository, "create" | "delete">;
+  attempts: Pick<LoginAttemptRepository, "clear">;
+}
+export interface AuthUnitOfWork {
+  run<T>(work: (repositories: AuthTransaction) => Promise<T>): Promise<T>;
 }
 export interface PasswordHasher {
   hash(password: string): Promise<string>;

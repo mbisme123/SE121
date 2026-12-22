@@ -1,8 +1,7 @@
 import { cookies } from "next/headers.js";
 import { hashPassword, verifyPassword } from "./auth.ts";
-import { findUserBySession, userRepository, sessionRepository, loginAttemptRepository } from "./auth-repository.ts";
+import { authUnitOfWork, findUserBySession, userRepository, sessionRepository, loginAttemptRepository } from "./auth-repository.ts";
 import { createAuthService } from "./auth-service.ts";
-import { withTransaction } from "./database.ts";
 import { SESSION_COOKIE } from "./session-config.ts";
 
 export { SESSION_COOKIE, SESSION_SECONDS } from "./session-config.ts";
@@ -13,7 +12,7 @@ export const authService = createAuthService({
   sessions: sessionRepository,
   attempts: loginAttemptRepository,
   passwords: { hash: hashPassword, verify: verifyPassword },
-  transaction: withTransaction,
+  unitOfWork: authUnitOfWork,
 });
 
 export async function getCurrentUser() {
