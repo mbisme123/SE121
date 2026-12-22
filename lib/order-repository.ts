@@ -1,11 +1,10 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { withTransaction } from "./database.ts";
 import { OrderConflict, PriceChangedError, orderInteger, type OrderReceipt } from "./orders.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { syncInventoryTotals } from "./inventory-repository.ts";
 import { calculateSalePrice } from "./sale-events.ts";
-import { buildVnpayPaymentUrl, formatVnpayDate } from "./vnpay.ts";
 
 type ReceiptRow = RowDataPacket & Omit<OrderReceipt, "subtotal" | "shipping" | "total"> & { request_hash: string; subtotal: string; shipping: string; total: string };
 type ProductRow = RowDataPacket & { name: string; price: string; paymentReviewHold: number };
@@ -13,7 +12,8 @@ type DiscountRow = RowDataPacket & { discountPercent: number };
 
 export const orderRepository: OrderRepository = {
   async place(customerId, input, context) {
-    if (input.paymentMethod === "VNPAY" && !context?.vnpay) throw new Error("VNPay checkout is not configured");
+    const createPaymentRedirect = context?.createPaymentRedirect;
+    if (input.paymentMethod === "VNPAY" && !createPaymentRedirect) throw new Error("Simulated checkout is unavailable");
     const requestHash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
     return withTransaction(async db => {
       // The customer mutex protects absent idempotency keys without locking index gaps.
@@ -76,13 +76,12 @@ export const orderRepository: OrderRepository = {
         await db.execute("INSERT INTO order_items (order_id, product_id, product_name, color, size, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?)", [order.id, line.productId, line.name, line.color, line.size, line.quantity, line.price]);
       }
       for (const productId of productIds) await syncInventoryTotals(db, productId);
-      if (input.paymentMethod === "VNPAY" && context?.vnpay) {
-        const expiresAt = now + 900000;
-        const txnRef = formatVnpayDate(now).slice(0, 8) + randomBytes(16).toString("hex");
-        const paymentUrl = buildVnpayPaymentUrl(context.vnpay, { txnRef, amount: order.total, orderInfo: `Thanh toan ${txnRef}`, clientIp: context.clientIp, createdAt: now, expiresAt });
+      if (input.paymentMethod === "VNPAY" && createPaymentRedirect) {
+        const payment = createPaymentRedirect({ amount: order.total, now });
+        const { expiresAt, txnRef, paymentUrl } = payment;
         await db.execute("INSERT INTO order_lifecycle (order_id,status,updated_at,updated_by,updated_source) VALUES (?, 'PENDING', ?, ?, 'USER')", [order.id, now, customerId]);
         await db.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at) VALUES (?, ?, 'VNPAY', ?, ?, 'PENDING', ?, ?, ?, ?)", [randomUUID(), order.id, txnRef, order.total, paymentUrl, now, expiresAt, now]);
-        return { order, replayed: false, payment: { provider: "VNPAY" as const, txnRef, paymentUrl, expiresAt } };
+        return { order, replayed: false, payment };
       }
       return { order, replayed: false };
     });

@@ -10,10 +10,16 @@ const { placeOrder } = await import('../../lib/order-api.ts');
 const { getPool } = await import('../../lib/database.ts');
 const { createUser, createManagedUser, createSession } = await import('../../lib/auth-repository.ts');
 const { inventoryWriter } = await import('../../lib/inventory-repository.ts');
+const { orderRepository } = await import('../../lib/order-repository.ts');
+const { paymentRepository } = await import('../../lib/payment-repository.ts');
+const { orderHistoryReader } = await import('../../lib/order-history-repository.ts');
+const { parseOrderInput } = await import('../../lib/orders.ts');
+const { createDemoPaymentRedirect } = await import('../../lib/vnpay-demo.ts');
 const db = getPool();
 async function row(sql, ...values) { const [rows] = await db.execute(sql, values); return rows[0]; }
 const prefix = "taskfive-order-lifecycle-";
 async function clean() {
+  await db.execute("DELETE FROM payment_attempts WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_lifecycle WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?))", [prefix + "%"]);
   await db.execute("DELETE FROM orders WHERE user_id IN (SELECT id FROM users WHERE email LIKE ?)", [prefix + "%"]);
@@ -61,6 +67,7 @@ test('lifecycle guards role, origin, ownership and input before changing orders'
 test('COD follows allowed transitions, confirms cash only after delivery, and retries safely', async () => {
   const saved = await order();
   assert.equal((await change(saved.id, { paymentStatus: 'PAID' })).status, 409);
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' })).status, 409);
   assert.equal((await change(saved.id, { orderStatus: 'DELIVERED' })).status, 409);
   for (const status of ['CONFIRMED', 'SHIPPING', 'DELIVERED']) {
     const response = await change(saved.id, { orderStatus: status });
@@ -76,6 +83,126 @@ test('COD follows allowed transitions, confirms cash only after delivery, and re
   assert.equal((await row('SELECT paid_at FROM orders WHERE id = ?', saved.id)).paid_at, paidAt);
   assert.equal((await change(saved.id, { orderStatus: 'CANCELLED' })).status, 409);
   assert.equal(await stock(saved.productId), 8);
+});
+
+test('checkout payment status gates order transitions and cancellation cannot restore transfer stock', async () => {
+  const saved = await order();
+  await db.execute("UPDATE orders SET payment_method = 'VNPAY' WHERE id = ?", [saved.id]);
+  assert.equal((await change(saved.id, { orderStatus: 'CONFIRMED' })).status, 409);
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' })).status, 409);
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' }, buyer)).status, 403);
+
+  await db.execute("UPDATE orders SET payment_status = 'PAID', paid_at = ? WHERE id = ?", [Date.now(), saved.id]);
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' }, buyer)).status, 403);
+  const forbiddenAdminRoute = await adminOrderUpdate(
+    new Request(`${origin}/api/admin/orders/${saved.id}`, {
+      method: 'PATCH',
+      headers: { Origin: origin, Cookie: cookies.get(buyer.id), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderStatus: 'SHIPPING' }),
+    }),
+    context(saved.id),
+  );
+  assert.equal(forbiddenAdminRoute.status, 403);
+  assert.equal((await change(saved.id, { orderStatus: 'CONFIRMED' })).status, 409);
+  assert.equal((await change(saved.id, { orderStatus: 'DELIVERED' })).status, 409);
+
+  const shipped = await change(saved.id, { orderStatus: 'SHIPPING' });
+  assert.equal(shipped.status, 200);
+  const shippedOrder = (await shipped.json()).data.order;
+  assert.equal(shippedOrder.orderStatus, 'SHIPPING');
+  assert.equal(shippedOrder.paymentStatus, 'PAID');
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id = ?', saved.id)).status, 'SHIPPING');
+  assert.equal(await stock(saved.productId), 8);
+
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' })).status, 200);
+  assert.equal(await stock(saved.productId), 8);
+  assert.equal((await change(saved.id, { orderStatus: 'CANCELLED' })).status, 409);
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id = ?', saved.id)).status, 'SHIPPING');
+  assert.equal(await stock(saved.productId), 8);
+
+  const delivered = await change(saved.id, { orderStatus: 'DELIVERED' });
+  assert.equal(delivered.status, 200);
+  assert.equal((await delivered.json()).data.order.orderStatus, 'DELIVERED');
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' })).status, 409);
+  assert.equal((await change(saved.id, { paymentStatus: 'PAID' })).status, 409);
+});
+
+test('legacy CONFIRMED paid transfer can advance to SHIPPING and DELIVERED without changing stock', async () => {
+  const saved = await order();
+  const now = Date.now();
+  await db.execute("UPDATE orders SET payment_method = 'VNPAY', payment_status = 'PAID', paid_at = ? WHERE id = ?", [now, saved.id]);
+  await db.execute(
+    "INSERT INTO order_lifecycle (order_id, status, updated_at, updated_by, updated_source) VALUES (?, 'CONFIRMED', ?, ?, 'USER')",
+    [saved.id, now, admin.id],
+  );
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' }, buyer)).status, 403);
+  assert.equal((await change(saved.id, { orderStatus: 'PENDING' })).status, 409);
+  assert.equal((await change(saved.id, { orderStatus: 'DELIVERED' })).status, 409);
+
+  const shipped = await change(saved.id, { orderStatus: 'SHIPPING' });
+  assert.equal(shipped.status, 200);
+  assert.equal((await shipped.json()).data.order.orderStatus, 'SHIPPING');
+  assert.equal(await stock(saved.productId), 8);
+  assert.equal((await change(saved.id, { orderStatus: 'SHIPPING' })).status, 200);
+  assert.equal((await change(saved.id, { orderStatus: 'DELIVERED' })).status, 200);
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id = ?', saved.id)).status, 'DELIVERED');
+  assert.equal(await stock(saved.productId), 8);
+});
+
+test('paid transfer settlement stays PENDING, advances directly to SHIPPING, and ignores repeated callbacks', async () => {
+  const productId = prefix + randomUUID();
+  await inventoryWriter.create(productId, {
+    input: { name: 'Transfer shirt', category: 'Áo', gender: 'Unisex', quantity: 10, price: 100000, fabric: 'Cotton', care: 'Wash' },
+    colors: [{ id: `${productId}-black`, name: 'Black', hex: '#000000', image: new Uint8Array([1]), quantity: 10, warningQuantity: 1, sizes: [{ size: 'M', quantity: 10, warningQuantity: 1 }] }],
+  });
+  const now = Date.now();
+  const input = parseOrderInput({
+    idempotencyKey: randomUUID(),
+    paymentMethod: 'VNPAY',
+    fullName: 'Buyer Name',
+    phone: '0901234567',
+    address: 'Fixture address',
+    items: [{ productId, color: 'Black', size: 'M', quantity: 2 }],
+  });
+  const placed = await orderRepository.place(buyer.id, input, { now, createPaymentRedirect: createDemoPaymentRedirect });
+  assert.equal(await stock(productId), 8);
+
+  const settled = await paymentRepository.resolveDemo(
+    { txnRef: placed.payment.txnRef, action: 'confirm', ownerId: buyer.id },
+    () => now + 1000,
+  );
+  assert.equal(settled.kind, 'completed');
+  assert.equal(settled.changed, true);
+  assert.equal(settled.status.paymentStatus, 'PAID');
+  assert.equal(settled.status.orderStatus, 'PENDING');
+
+  const customerView = await orderHistoryReader.detail({ role: 'CUSTOMER', customerId: buyer.id }, placed.order.id);
+  const adminView = await orderHistoryReader.detail({ role: 'ADMIN' }, placed.order.id);
+  for (const view of [customerView, adminView]) {
+    assert.equal(view.orderStatus, 'PENDING');
+    assert.equal(view.paymentStatus, 'PAID');
+    assert.notEqual(view.paidAt, null);
+  }
+
+  const shipped = await change(placed.order.id, { orderStatus: 'SHIPPING' });
+  assert.equal(shipped.status, 200);
+  assert.equal((await shipped.json()).data.order.orderStatus, 'SHIPPING');
+  assert.equal(await stock(productId), 8);
+
+  const paidAt = (await row('SELECT paid_at FROM orders WHERE id = ?', placed.order.id)).paid_at;
+  for (const action of ['confirm', 'cancel', 'expire']) {
+    const repeated = await paymentRepository.resolveDemo(
+      { txnRef: placed.payment.txnRef, action, ownerId: buyer.id },
+      () => now + 2000,
+    );
+    assert.equal(repeated.kind, 'completed');
+    assert.equal(repeated.changed, false);
+    assert.equal(repeated.status.paymentStatus, 'PAID');
+    assert.equal(repeated.status.orderStatus, 'SHIPPING');
+  }
+  assert.equal((await row('SELECT status FROM order_lifecycle WHERE order_id = ?', placed.order.id)).status, 'SHIPPING');
+  assert.equal((await row('SELECT paid_at FROM orders WHERE id = ?', placed.order.id)).paid_at, paidAt);
+  assert.equal(await stock(productId), 8);
 });
 
 test('customer cancellation restores exact stock once while retaining history', async () => {

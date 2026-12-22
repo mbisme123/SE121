@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { cartKey, loadPending, paymentRecoveryKey } from "../../lib/cart-recovery";
+import {
+  loadPending,
+  paymentRecoveryKey,
+  readLatestPaymentRecoveryRef,
+  savePendingPaymentSnapshot,
+  settleBrowserPaymentCart,
+} from "../../lib/cart-recovery";
 import { Icon } from "../../components/Icon";
 import { SiteHeader } from "../../components/SiteHeader";
 import { useCart } from "../../components/use-cart";
@@ -24,8 +30,7 @@ export default function CartPage() {
       try { recovery = loadPending(window.sessionStorage, userId).status !== "none"; }
       catch { recovery = true; }
       try {
-        const ref = window.sessionStorage.getItem(paymentRecoveryKey(userId));
-        setOnlineRef(ref && /^[A-Za-z0-9]{1,100}$/.test(ref) ? ref : null);
+        setOnlineRef(readLatestPaymentRecoveryRef(window.localStorage, window.sessionStorage, userId));
       } catch { setOnlineRef(null); }
     } else {
       setOnlineRef(null);
@@ -52,9 +57,13 @@ export default function CartPage() {
           </h1>
         </div>
 
-        {onlineRef && <section className="checkout" aria-label="Trạng thái giao dịch VNPay">
-          <VnpayReturnStatusView txnRef={onlineRef} failed={false} cartAccess={{setCart,products,loading,error,pricingFresh}} />
-          <button type="button" className="text-button" onClick={() => { if (userId) window.sessionStorage.removeItem(paymentRecoveryKey(userId)); setOnlineRef(null); }}>Đóng trạng thái</button>
+        {onlineRef && <section className="checkout payment-card cart-recovery-card" aria-label="Trạng thái chuyển khoản">
+          <VnpayReturnStatusView
+            txnRef={onlineRef}
+            autoRedirect={false}
+            cartAccess={{setCart,products,loading,error,pricingFresh,userId}}
+          />
+          <button type="button" className="text-button cart-recovery-close" onClick={() => { if (userId) window.sessionStorage.removeItem(paymentRecoveryKey(userId)); setOnlineRef(null); }}>Đóng trạng thái</button>
         </section>}
 
         {error && <div role="alert"><p className="form-error">{error}</p><button className="text-button" onClick={retry}>Thử lại</button></div>}
@@ -162,7 +171,7 @@ export default function CartPage() {
                 Tiếp tục đặt hàng <Icon name="arrow" />
               </button>
               <p className="demo-note">
-                Thanh toán tiền mặt khi nhận hàng.
+                Hỗ trợ thanh toán tiền mặt (COD) hoặc chuyển khoản.
               </p>
             </aside>
           </div>
@@ -183,7 +192,7 @@ export default function CartPage() {
             </button>
             <h2 id="checkout-title">
               {checkoutDone
-                ? checkoutDone.paymentMethod === "VNPAY" ? "Trạng thái đơn VNPay" : "Đặt hàng thành công!"
+                ? checkoutDone.paymentMethod === "VNPAY" ? "Trạng thái chuyển khoản" : "Đặt hàng thành công!"
                 : "Thông tin giao hàng"}
             </h2>
             {checkoutDone ? (
@@ -192,18 +201,39 @@ export default function CartPage() {
                 <p>
                   Mã đơn: {checkoutDone.id}
                 </p>
-                {checkoutDone.paymentMethod !== "VNPAY" ? <p>Bạn sẽ thanh toán <strong>{money(checkoutDone.total)}</strong> bằng tiền mặt khi nhận hàng.</p> : <p>Vui lòng kiểm tra trạng thái đơn VNPay trong lịch sử mua hàng.</p>}
+                {checkoutDone.paymentMethod !== "VNPAY" ? <p>Bạn sẽ thanh toán <strong>{money(checkoutDone.total)}</strong> bằng tiền mặt khi nhận hàng.</p> : <p>Vui lòng kiểm tra trạng thái thanh toán trong lịch sử mua hàng.</p>}
                 <Link className="primary-button" href="/#collection">
                   Tiếp tục khám phá <Icon name="arrow" />
                 </Link>
               </div>
             ) : (
-              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} products={products} total={subtotal + shipping} disabled={loading || !!error || !pricingFresh} onBusyChange={setCheckoutBusy} onStockConflict={retry} onPriceChanged={invalidatePricing} onPayment={(order, payment) => {
+              <CheckoutForm key={userId ?? "guest"} userId={userId} cart={cart} products={products} total={subtotal + shipping} disabled={loading || !!error || !pricingFresh} onBusyChange={setCheckoutBusy} onStockConflict={retry} onPriceChanged={invalidatePricing} onPayment={async (order, payment, items) => {
                 if (!userId) throw new Error("Missing customer");
-                if (payment) window.sessionStorage.setItem(paymentRecoveryKey(userId), payment.txnRef);
-                window.localStorage.setItem(cartKey(userId), "[]");
-                setCart([]);
-                if (payment) setOnlineRef(payment.txnRef); else setCheckoutDone(order);
+                const snapshotItems = items.map(({ productId, color, size, quantity }) => ({ productId, color, size, quantity }));
+                if (payment) {
+                  savePendingPaymentSnapshot(
+                    window.localStorage,
+                    userId,
+                    { txnRef: payment.txnRef, orderId: order.id, items: snapshotItems, expiresAt: payment.expiresAt, createdAt: Date.now() },
+                    window.sessionStorage,
+                  );
+                  setOnlineRef(payment.txnRef);
+                } else {
+                  if (order.paymentStatus === "PAID") {
+                    const replayRef = order.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 100);
+                    if (replayRef) {
+                      savePendingPaymentSnapshot(window.localStorage, userId, {
+                        txnRef: replayRef,
+                        orderId: order.id,
+                        items: snapshotItems,
+                        expiresAt: Date.now(),
+                        createdAt: Date.now(),
+                      });
+                      await settleBrowserPaymentCart(userId, replayRef, "PAID", order.id);
+                    }
+                  }
+                  setCheckoutDone(order);
+                }
               }} onSuccess={(order) => {
                 setCheckoutDone(order);
                 setCart([]);

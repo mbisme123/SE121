@@ -1,12 +1,22 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { DEMO_PAYMENT_WINDOW_MS, demoPaymentPath, type CreatePaymentRedirect } from './payment.ts';
 
 export function isVnpayDemo(env: NodeJS.ProcessEnv) {
-  if (env.VNPAY_DEMO !== '1' || env.VNPAY_TMN_CODE !== 'TEST1234' || env.VNPAY_HASH_SECRET !== 'test-only-secret' || !env.VNPAY_DEMO_SCAN_SECRET || env.VNPAY_DEMO_SCAN_SECRET.length < 32) return false;
+  if (env.VNPAY_DEMO !== '1' || !env.VNPAY_DEMO_SCAN_SECRET || env.VNPAY_DEMO_SCAN_SECRET.length < 32) return false;
   try {
     const db = new URL(env.DATABASE_URL ?? '');
     return db.protocol === 'mysql:' && ['localhost', '127.0.0.1', '[::1]'].includes(db.hostname) && /_test$/.test(decodeURIComponent(db.pathname.slice(1)));
   } catch { return false; }
 }
+
+export function isDemoLanMode(env: NodeJS.ProcessEnv) {
+  return isVnpayDemo(env) && isDemoLanOrigin(env.VNPAY_DEMO_PUBLIC_ORIGIN);
+}
+
+export const createDemoPaymentRedirect: CreatePaymentRedirect = ({ now }) => {
+  const txnRef = randomBytes(16).toString('hex');
+  return { provider: 'VNPAY', txnRef, paymentUrl: demoPaymentPath(txnRef), expiresAt: now + DEMO_PAYMENT_WINDOW_MS };
+};
 
 type ScanClaims = { txnRef:string; expiresAt:number; purpose:'scan' };
 const sign = (value:string, secret:string) => createHmac('sha256',secret).update(value).digest('base64url');

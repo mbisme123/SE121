@@ -24,15 +24,19 @@ export function useCart() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const active = useRef<{ userId: string | null; cart: CartItem[]; products: Product[] } | null>(null);
+  const active = useRef<{ userId: string | null; cart: CartItem[]; products: Product[]; normalizationProducts: Product[] } | null>(null);
   const freshnessDeadline = useRef<number | null>(null);
   const retry = useCallback(() => setRefresh(value => value + 1), []);
   const invalidatePricing = useCallback(() => { setPricingFresh(false); setRefresh(value => value + 1); }, []);
-  const cart = useMemo(() => readCart(JSON.stringify(storedCart), products), [storedCart, products]);
+  const normalizationProducts = useMemo(() => {
+    if (userId === undefined) return products;
+    return cartStore().effectiveProducts(userId, products);
+  }, [products, userId, refresh]);
+  const cart = useMemo(() => readCart(JSON.stringify(storedCart), normalizationProducts), [storedCart, normalizationProducts]);
   const setCart = useCallback((value: SetStateAction<CartItem[]>) => {
     const scope = active.current;
     if (!scope) return;
-    const next = readCart(JSON.stringify(typeof value === "function" ? value(scope.cart) : value), scope.products);
+    const next = readCart(JSON.stringify(typeof value === "function" ? value(scope.cart) : value), scope.normalizationProducts);
     scope.cart = next;
     cartStore().write(scope.userId, next);
     updateCart(next);
@@ -51,8 +55,9 @@ export function useCart() {
       if (controller.signal.aborted) return;
       const nextId = typeof session.data?.user?.id === "string" ? session.data.user.id : null;
       const nextProducts: Product[] = catalog.data.products;
+      const nextNormalizationProducts = cartStore().effectiveProducts(nextId, nextProducts);
       const next = cartStore().load(nextId, nextProducts);
-      active.current = { userId: nextId, cart: next, products: nextProducts };
+      active.current = { userId: nextId, cart: next, products: nextProducts, normalizationProducts: nextNormalizationProducts };
       setProducts(nextProducts);
       setEvents(catalog.data.events || []);
       setServerTime(catalog.data.serverTime);
@@ -96,10 +101,12 @@ export function useCart() {
     window.addEventListener("focus", refreshOnFocus);
     window.addEventListener("storage", retry);
     window.addEventListener("forme-auth-change", retry);
+    window.addEventListener("forme-cart-change", retry);
     return () => {
       window.removeEventListener("focus", refreshOnFocus);
       window.removeEventListener("storage", retry);
       window.removeEventListener("forme-auth-change", retry);
+      window.removeEventListener("forme-cart-change", retry);
     };
   }, [retry]);
 

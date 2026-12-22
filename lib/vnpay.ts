@@ -1,10 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 
-export type VnpayConfig = { tmnCode: string; hashSecret: string; paymentUrl: string; returnUrl: string; queryUrl: string; serverIp: string; trustProxy: boolean };
+export type VnpayConfig = { tmnCode: string; hashSecret: string; paymentUrl: string; returnUrl: string; serverIp: string; trustProxy: boolean };
 type PayInput = { txnRef: string; amount: number; orderInfo: string; clientIp: string; createdAt: number; expiresAt: number };
-type QueryInput = { requestId: string; txnRef: string; transactionDate: number; createdAt: number; serverIp: string };
-const queryUrl = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
 const paymentUrl = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
 const hash = (secret: string, value: string) => createHmac("sha512", secret).update(value, "utf8").digest("hex");
 function equalHash(actual: string, expected: string) {
@@ -21,7 +19,7 @@ export function loadVnpayConfig(env: NodeJS.ProcessEnv): VnpayConfig | null {
   let returnUrl: URL;
   try { returnUrl = new URL(ret); } catch { throw new Error("Invalid VNPay configuration"); }
   if (pay !== paymentUrl || returnUrl.protocol !== "https:" || returnUrl.username || returnUrl.password) throw new Error("Invalid VNPay configuration");
-  return { tmnCode, hashSecret, paymentUrl: pay, returnUrl: ret, queryUrl, serverIp, trustProxy: env.TRUST_PROXY === "1" };
+  return { tmnCode, hashSecret, paymentUrl: pay, returnUrl: ret, serverIp, trustProxy: env.TRUST_PROXY === "1" };
 }
 export function formatVnpayDate(epochMs: number) {
   const date = new Date(epochMs + 7 * 60 * 60 * 1000);
@@ -45,18 +43,6 @@ export function verifyVnpayCallback(config: VnpayConfig, searchParams: URLSearch
   if (params.get("vnp_ResponseCode") === "00" && params.get("vnp_TransactionStatus") === "00" && !/^\d{1,15}$/.test(params.get("vnp_TransactionNo") ?? "")) throw new Error("Invalid callback");
   if ((params.get("vnp_BankCode")?.length ?? 0) > 32 || (params.get("vnp_CardType")?.length ?? 0) > 32 || (params.has("vnp_PayDate") && !/^\d{14}$/.test(params.get("vnp_PayDate") ?? ""))) throw new Error("Invalid callback");
   return { txnRef: params.get("vnp_TxnRef")!, amount: Number(params.get("vnp_Amount")) / 100, responseCode: params.get("vnp_ResponseCode")!, transactionStatus: params.get("vnp_TransactionStatus")!, transactionNo: params.get("vnp_TransactionNo"), bankCode: params.get("vnp_BankCode"), cardType: params.get("vnp_CardType"), payDate: params.get("vnp_PayDate") };
-}
-export function buildVnpayQueryRequest(config: VnpayConfig, input: QueryInput) {
-  if (!/^[A-Za-z0-9]{1,32}$/.test(input.requestId) || !/^[A-Za-z0-9]{1,100}$/.test(input.txnRef) || !isIP(input.serverIp)) throw new Error("Invalid query input");
-  const body = { vnp_RequestId: input.requestId, vnp_Version: "2.1.0", vnp_Command: "querydr", vnp_TmnCode: config.tmnCode, vnp_TxnRef: input.txnRef, vnp_TransactionDate: formatVnpayDate(input.transactionDate), vnp_CreateDate: formatVnpayDate(input.createdAt), vnp_IpAddr: input.serverIp, vnp_OrderInfo: "Query payment" };
-  return { ...body, vnp_SecureHash: hash(config.hashSecret, Object.values(body).join("|")) };
-}
-const responseKeys = ["vnp_ResponseId", "vnp_Command", "vnp_ResponseCode", "vnp_Message", "vnp_TmnCode", "vnp_TxnRef", "vnp_Amount", "vnp_BankCode", "vnp_PayDate", "vnp_TransactionNo", "vnp_TransactionType", "vnp_TransactionStatus", "vnp_OrderInfo", "vnp_PromotionCode", "vnp_PromotionAmount"] as const;
-export function verifyVnpayQueryResponse(config: VnpayConfig, body: Record<string, unknown>) {
-  if (!body || typeof body !== "object" || typeof body.vnp_SecureHash !== "string" || responseKeys.some(k => body[k] != null && (typeof body[k] !== "string" || body[k].length > 512))) throw new Error("Invalid query response");
-  const data = responseKeys.map(k => body[k] ?? "").join("|");
-  if (!equalHash(body.vnp_SecureHash, hash(config.hashSecret, data)) || body.vnp_TmnCode !== config.tmnCode || body.vnp_Command !== "querydr" || !/^\d{2}$/.test(String(body.vnp_ResponseCode ?? ""))) throw new Error("Invalid query response");
-  return { responseCode: String(body.vnp_ResponseCode), transactionStatus: typeof body.vnp_TransactionStatus === "string" ? body.vnp_TransactionStatus : null, txnRef: body.vnp_TxnRef, amount: body.vnp_Amount, transactionNo: body.vnp_TransactionNo };
 }
 export function getVnpayClientIp(headers: Headers, trustProxy: boolean) {
   const forwarded = trustProxy ? headers.get("x-forwarded-for") : null;

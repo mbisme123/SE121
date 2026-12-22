@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Icon } from "./Icon";
 import { money, type CartItem, type Product } from "../lib/catalog";
-import { parseOrderInput, type OrderInput, type OrderReceipt } from "../lib/orders";
+import { parseOrderInput, type OrderInput, type OrderLine, type OrderReceipt } from "../lib/orders";
 import { clearPending, loadPending, recoverPriceChange, savePending, type PendingState } from "../lib/cart-recovery";
-import type { PaymentRedirect } from "../lib/payment";
+import { demoPaymentPath, type PaymentRedirect } from "../lib/payment";
 import { createBrowserUuid } from "../lib/browser-id";
 
 type Props = {
@@ -14,20 +14,21 @@ type Props = {
   products: Product[];
   onBusyChange(busy: boolean): void;
   onSuccess(order: OrderReceipt): void;
-  onPayment(order: OrderReceipt, payment: PaymentRedirect | undefined): void;
+  onPayment(order: OrderReceipt, payment: PaymentRedirect | undefined, items: OrderLine[]): Promise<void>;
   onStockConflict(): void;
   onPriceChanged(): void;
 };
 const recoveryMessage = "Đơn trước chưa có kết quả xác nhận. Thử lại để kiểm tra bằng đúng mã đã gửi, tránh đặt trùng.";
 
 export function CheckoutForm({ cart, total, disabled, userId, products, onBusyChange, onSuccess, onPayment, onStockConflict, onPriceChanged }: Props) {
+  const transferLabelId = useId();
+  const transferDescriptionId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<PendingState>({ status: "none" });
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState("");
   const [needsLogin, setNeedsLogin] = useState(false);
   const [vnpayAvailable, setVnpayAvailable] = useState(false);
-  const [vnpayDemo, setVnpayDemo] = useState(false);
   const [method, setMethod] = useState<"CASH" | "VNPAY">("CASH");
   const attempt = useRef<OrderInput | null>(null);
   const inFlight = useRef(false);
@@ -39,7 +40,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
     const controller = new AbortController();
     fetch("/api/payments/vnpay/availability", {signal:controller.signal,cache:"no-store"})
       .then(response => response.ok ? response.json() : {available:false})
-      .then(body => { if (!controller.signal.aborted) { setVnpayAvailable(body.available === true); setVnpayDemo(body.demo === true); } })
+      .then(body => { if (!controller.signal.aborted) setVnpayAvailable(body.available === true); })
       .catch(() => { if (!controller.signal.aborted) setVnpayAvailable(false); });
     return () => controller.abort();
   }, []);
@@ -116,7 +117,7 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
         setPending({status:"none"});
         setMethod("CASH");
         setVnpayAvailable(false);
-        setMessage("Thanh toán VNPay hiện chưa khả dụng. Bạn có thể chọn COD.");
+        setMessage("Chuyển khoản hiện chưa khả dụng. Bạn có thể chọn COD.");
         return;
       }
       if (response.status >= 500) throw new Error(recoveryMessage);
@@ -144,14 +145,13 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
         if (body.data.order.paymentStatus === "PENDING" && !payment) throw new Error(recoveryMessage);
         if (payment) {
           if (payment.provider !== "VNPAY" || !/^[A-Za-z0-9]{1,100}$/.test(payment.txnRef)) throw new Error(recoveryMessage);
-          const target = new URL(payment.paymentUrl);
-          if (target.origin !== "https://sandbox.vnpayment.vn" || target.pathname !== "/paymentv2/vpcpay.html" || target.username || target.password) throw new Error(recoveryMessage);
         }
-        onPayment(body.data.order, payment);
+        await onPayment(body.data.order, payment, input.items);
+        if (!isCurrent()) return;
         clearPending(window.sessionStorage, userId);
         attempt.current = null;
         setPending({status:"none"});
-        if (payment) window.location.assign(vnpayDemo ? `/payment/vnpay/demo?txnRef=${encodeURIComponent(payment.txnRef)}` : payment.paymentUrl);
+        if (payment) window.location.assign(demoPaymentPath(payment.txnRef));
         return;
       }
       clearPending(window.sessionStorage, userId);
@@ -182,16 +182,22 @@ export function CheckoutForm({ cart, total, disabled, userId, products, onBusyCh
         <label>Họ và tên<input name="name" autoComplete="name" placeholder="Nguyễn Minh An" required minLength={2} maxLength={100} /></label>
         <label>Số điện thoại<input name="phone" type="tel" autoComplete="tel" placeholder="0901234567" pattern={"[0-9+ \\(\\)\\-]{9,25}"} required maxLength={25} /></label>
         <label>Địa chỉ giao hàng<input name="address" autoComplete="street-address" placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố" required minLength={5} maxLength={250} /></label>
-        <fieldset><legend>Phương thức thanh toán</legend>
-          <label className="cash-payment"><input type="radio" name="paymentMethod" value="CASH" checked={method === "CASH"} onChange={()=>setMethod("CASH")} /><span><strong>Thanh toán bằng tiền mặt</strong><small>Trả tiền khi nhận hàng (COD).</small></span></label>
-          <label className="cash-payment"><input type="radio" name="paymentMethod" value="VNPAY" checked={method === "VNPAY"} disabled={!vnpayAvailable} onChange={()=>setMethod("VNPAY")} /><span><strong>{vnpayDemo ? 'VNPay giả lập' : 'VNPay Sandbox'}</strong><small>{vnpayDemo ? 'Chỉ trình diễn, không chuyển tiền thật.' : 'Bạn sẽ được chuyển tới môi trường thử nghiệm VNPay.'}</small></span></label>
-          {!vnpayAvailable && <p>Thanh toán VNPay hiện chưa khả dụng.</p>}
+        <fieldset className="payment-methods"><legend>Phương thức thanh toán</legend>
+          <label className={`cash-payment${method === "CASH" ? " selected" : ""}`}><input type="radio" name="paymentMethod" value="CASH" checked={method === "CASH"} onChange={()=>setMethod("CASH")} /><span><strong>Thanh toán bằng tiền mặt</strong><small>Trả tiền khi nhận hàng (COD).</small></span></label>
+          {vnpayAvailable && <label className={`cash-payment${method === "VNPAY" ? " selected" : ""}`}>
+            <input type="radio" name="paymentMethod" value="VNPAY" checked={method === "VNPAY"} onChange={() => setMethod("VNPAY")}
+              aria-labelledby={transferLabelId} aria-describedby={transferDescriptionId} />
+            <span>
+              <strong id={transferLabelId}>Chuyển khoản</strong>
+              <small id={transferDescriptionId}>Quét mã QR để thanh toán (chế độ demo, không chuyển tiền thật).</small>
+            </span>
+          </label>}
         </fieldset>
       </fieldset>
       {message && <div className="form-error" role="alert">{message} {needsLogin && <Link href="/account">Đăng nhập</Link>}</div>}
       {!uncertain && !blocked && <div className="checkout-total"><span>Tổng cộng dự kiến</span><strong>{money(total)}</strong></div>}
       <button className="primary-button full-width" type="submit" disabled={!ready || submitting || blocked || (!uncertain && (disabled || !cart.length))}>
-        {submitting ? "Đang xác nhận…" : uncertain ? "Thử lại xác nhận đơn" : method === "VNPAY" ? "Thanh toán qua VNPay" : "Xác nhận đặt hàng"} <Icon name="arrow" />
+        {submitting ? "Đang xác nhận…" : uncertain ? "Thử lại xác nhận đơn" : method === "VNPAY" ? "Tạo mã QR" : "Xác nhận đặt hàng"} <Icon name="arrow" />
       </button>
     </form>
   );

@@ -17,7 +17,10 @@ async function login(page: Page, account: typeof customer) {
   await page.goto(`${baseUrl}/account`);
   await page.getByLabel("Email").fill(account.email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(account.password);
+  const loginResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/login");
   await page.locator("form.auth-form").getByRole("button", { name: "Đăng nhập" }).click();
+  const response = await loginResponse;
+  expect(response.ok(), `Đăng nhập trả HTTP ${response.status()}`).toBe(true);
   await page.waitForURL(url => url.pathname !== "/account");
 }
 
@@ -44,19 +47,86 @@ test("TC-243, TC-244: ADMIN thêm, tìm, sửa và xóa hàng theo màu/size", a
   await page.getByLabel("Tìm kiếm hàng").fill("ao nghiem thu");
   await page.getByRole("button", { name: "Tìm kiếm" }).click();
   await expect(page.getByText(name, { exact: true })).toBeVisible();
+  const image = page.getByRole("img", { name: `${name} — Đen` });
+  const originalImageUrl = await image.getAttribute("src");
+  expect(originalImageUrl).toMatch(/^\/api\/admin\/inventory\/images\//);
 
   await page.getByRole("button", { name: `Chỉnh sửa ${name}` }).click();
   const editDialog = page.getByRole("dialog", { name: "Chỉnh sửa hàng" });
   await editDialog.getByLabel("Giá hàng (VNĐ)").fill("259000");
+  const failOnce = (url: URL) => /^\/api\/admin\/inventory\/[^/]+$/.test(url.pathname);
+  await page.route(failOnce, route => route.fulfill({
+    status: 503,
+    json: { error: { message: "Tạm thời không thể lưu hàng." } },
+  }), { times: 1 });
+  await editDialog.getByRole("button", { name: "Lưu hàng" }).click();
+  await expect(editDialog.getByRole("alert")).toHaveText("Tạm thời không thể lưu hàng.");
+  await expect(editDialog.getByLabel("Giá hàng (VNĐ)")).toHaveValue("259000");
+  await expect(editDialog.getByRole("img", { name: "Ảnh xem trước màu Đen" })).toHaveAttribute("src", originalImageUrl!);
   await editDialog.getByRole("button", { name: "Lưu hàng" }).click();
   await expect(page.getByText(`Đã cập nhật ${name}.`, { exact: true })).toBeVisible();
   await expect(page.getByText("259.000 ₫")).toBeVisible();
+  await expect(image).toHaveAttribute("src", originalImageUrl!);
 
   await page.getByRole("button", { name: `Xóa ${name}` }).click();
   const deleteDialog = page.getByRole("dialog", { name: "Xóa hàng khỏi kho?" });
   await deleteDialog.getByRole("button", { name: "Xác nhận xóa" }).click();
   await expect(page.getByText(`Đã xóa ${name}.`, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Chỉnh sửa ${name}` })).toHaveCount(0);
+});
+
+test("Kết quả tìm kiếm đặt lại trang và yêu cầu đã hủy không thay thế danh sách", async ({ page }) => {
+  await login(page, admin);
+  const oldSearchStarted = Promise.withResolvers<void>();
+  const releaseOldSearch = Promise.withResolvers<void>();
+  const oldSearchHandled = Promise.withResolvers<void>();
+  await page.route(url => url.pathname === "/api/admin/inventory" && url.searchParams.has("page"), async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const search = query.get("q");
+    const pageNumber = Number(query.get("page"));
+    const product = (name: string) => ({
+      id: name, name, category: "Áo thun", quantity: 1, price: 249000, colors: [], fabric: "Cotton", care: "Giặt nhẹ",
+    });
+    if (search === "cũ") {
+      oldSearchStarted.resolve();
+      await releaseOldSearch.promise;
+      try {
+        await route.fulfill({ json: { data: { items: [product("Kết quả cũ")], total: 1, totalPages: 1, page: 1 } } });
+      } finally { oldSearchHandled.resolve(); }
+      return;
+    }
+    const data = search === "mới"
+      ? { items: [product("Kết quả mới")], total: 1, totalPages: 1, page: pageNumber }
+      : { items: [product(`Hàng trang ${pageNumber}`)], total: 21, totalPages: 2, page: pageNumber };
+    await route.fulfill({ json: { data } });
+  });
+
+  await page.goto(`${baseUrl}/admin/inventory`);
+  await expect(page.getByText("Trang 1 / 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trang trước" })).toBeDisabled();
+  await page.getByRole("button", { name: "Trang sau" }).click();
+  await expect(page.getByText("Hàng trang 2")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trang sau" })).toBeDisabled();
+
+  const input = page.getByLabel("Tìm kiếm hàng");
+  const submit = page.getByRole("button", { name: "Tìm kiếm" });
+  try {
+    await input.fill("cũ");
+    await submit.click();
+    await oldSearchStarted.promise;
+    const cancelled = page.waitForEvent("requestfailed", request => new URL(request.url()).searchParams.get("q") === "cũ");
+    const fresh = page.waitForRequest(request => new URL(request.url()).searchParams.get("q") === "mới");
+    await input.fill("  mới  ");
+    await submit.click();
+    expect(new URL((await fresh).url()).searchParams.get("page")).toBe("1");
+    await cancelled;
+    await expect(page.getByText("Kết quả mới")).toBeVisible();
+  } finally {
+    releaseOldSearch.resolve();
+  }
+  await oldSearchHandled.promise;
+  await expect(page.getByText("Kết quả mới")).toBeVisible();
+  await expect(page.getByText("Kết quả cũ")).toHaveCount(0);
 });
 
 test("TC-247, TC-250: ADMIN chuyển đơn tuần tự và xác nhận thu COD", async ({ page }) => {
@@ -68,15 +138,20 @@ test("TC-247, TC-250: ADMIN chuyển đơn tuần tự và xác nhận thu COD",
   await page.getByRole("button", { name: "Xem chi tiết đơn test-order-001" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Chi tiết đơn hàng" });
+  const statuses = dialog.locator(".order-detail-statuses");
   await dialog.getByRole("button", { name: "Xác nhận đơn" }).click();
-  await expect(dialog.getByText("Đã xác nhận · Chờ thu tiền COD")).toBeVisible();
+  await expect(statuses.getByText("Đã xác nhận", { exact: true })).toBeVisible();
+  await expect(statuses.getByText("COD · Chờ thu tiền", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Bắt đầu giao" }).click();
-  await expect(dialog.getByText("Đang giao · Chờ thu tiền COD")).toBeVisible();
+  await expect(statuses.getByText("Đang vận chuyển", { exact: true })).toBeVisible();
+  await expect(statuses.getByText("COD · Chờ thu tiền", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Xác nhận đã giao" }).click();
-  await expect(dialog.getByText("Đã giao · Chờ thu tiền COD")).toBeVisible();
+  await expect(statuses.getByText("Đã giao", { exact: true })).toBeVisible();
+  await expect(statuses.getByText("COD · Chờ thu tiền", { exact: true })).toBeVisible();
   page.once("dialog", confirmation => confirmation.accept());
   await dialog.getByRole("button", { name: "Xác nhận đã thu tiền" }).click();
-  await expect(dialog.getByText("Đã giao · Đã thu tiền COD")).toBeVisible();
+  await expect(statuses.getByText("Đã giao", { exact: true })).toBeVisible();
+  await expect(statuses.getByText("COD · Đã thu tiền", { exact: true })).toBeVisible();
   await expect(dialog.getByText(/Đã thu tiền lúc/)).toBeVisible();
 });
 
@@ -99,8 +174,10 @@ test("TC-248: CUSTOMER hủy đơn đang chờ và nhận trạng thái không t
   await page.goto(`${baseUrl}/account/orders`);
   await page.getByRole("button", { name: `Xem chi tiết đơn ${orderId}` }).click();
   page.once("dialog", confirmation => confirmation.accept());
-  await page.getByRole("dialog", { name: "Chi tiết đơn hàng" }).getByRole("button", { name: "Hủy đơn" }).click();
-  await expect(page.getByRole("dialog", { name: "Chi tiết đơn hàng" }).getByText("Đã hủy · Không thu tiền")).toBeVisible();
+  const cancelDialog = page.getByRole("dialog", { name: "Chi tiết đơn hàng" });
+  await cancelDialog.getByRole("button", { name: "Hủy đơn" }).click();
+  await expect(cancelDialog.locator(".order-detail-statuses").getByText("Đã hủy", { exact: true })).toBeVisible();
+  await expect(cancelDialog.locator(".order-detail-statuses").getByText("COD · Không thu tiền", { exact: true })).toBeVisible();
 });
 
 test("TC-251, TC-253: báo cáo UI khớp fixture và xuất PDF tổng hợp", async ({ page }) => {

@@ -2,7 +2,7 @@
 
 Đối chiếu tiếp tục ngày 28/10/2026 theo **SRS 1.5**. MVC ở đây là ranh giới trách nhiệm của Next.js, không phải yêu cầu đổi tên thư mục: View gồm `app/**/page.tsx` và `components/`; Controller gồm `app/api/**/route.ts` và các HTTP adapter `lib/*-api.ts`; Model gồm service, hợp đồng và repository. `lib/backend.ts` ghép implementation mặc định.
 
-Vòng đời COD dùng `order-lifecycle.ts` (hợp đồng, parser, service và quyền thao tác), `order-lifecycle-repository.ts` (chuyển trạng thái và hoàn tồn trong giao dịch), `order-lifecycle-api.ts` (phiên/quyền, cùng nguồn, validation, ánh xạ HTTP). Quy tắc chuyển trạng thái còn nằm trong repository để kiểm tra trạng thái và ghi/hoàn tồn nguyên tử. Vì vậy không tuyên bố mọi nghiệp vụ đã độc lập hoàn toàn với lưu trữ; chưa cần thêm tầng chỉ để đổi vị trí code.
+Hàm thuần `decideOrderLifecycle` trong `order-lifecycle.ts` nhận trạng thái hiện tại, phương thức và trạng thái thanh toán, vai trò và yêu cầu cập nhật. Hàm quyết định giữ nguyên đơn, ghi nhận thu tiền hoặc chuyển trạng thái kèm yêu cầu hoàn tồn. `order-lifecycle-repository.ts` kiểm tra quyền sở hữu khi đọc đơn, khóa bản ghi, gọi hàm quyết định và ghi thay đổi trong cùng giao dịch MySQL. Nếu hủy đơn, repository gọi `restoreOrderStock` bằng chính kết nối đó trước khi ghi trạng thái mới. `order-lifecycle-api.ts` xử lý phiên, kiểm tra cùng nguồn, validation và ánh xạ lỗi HTTP.
 
 Backend giữ nguyên URL, dữ liệu trả về, mã HTTP, cookie, phân quyền và các giới hạn hiện có. Cấu trúc được tách bằng module và interface TypeScript; không cần framework DI hoặc cây kế thừa.
 
@@ -30,8 +30,8 @@ flowchart LR
 - `session-config.ts`: tên và thời hạn cookie, dùng chung giữa lưu phiên và HTTP.
 - `http.ts`: JSON có giới hạn dung lượng, kiểm tra cùng nguồn, đọc cookie và phản hồi lỗi.
 - `auth-api.ts`: đọc/kiểm tra yêu cầu tài khoản, ánh xạ kết quả đăng nhập sang HTTP và đặt cookie an toàn.
-- `auth-service.ts`: đăng ký khách hàng, kiểm tra quyền tạo tài khoản, xác minh mật khẩu, xoay phiên và xử lý kết quả giới hạn đăng nhập.
-- `auth-repository.ts`: lưu/đọc tài khoản, hồ sơ admin, phiên và lần đăng nhập sai bằng truy vấn MySQL tham số hóa. Lỗi trùng email được ánh xạ sang `DuplicateEmailError` tại adapter, không dò thông báo driver trong HTTP.
+- `auth-service.ts` điều phối đăng ký khách hàng, tạo tài khoản quản trị, đăng nhập bằng mật khẩu hoặc Google, xoay phiên và giới hạn đăng nhập. Service nhận `AuthUnitOfWork` để thực hiện các thao tác cần ghi cùng nhau.
+- `auth-repository.ts` lưu và đọc tài khoản, hồ sơ admin, phiên và lượt đăng nhập bằng truy vấn MySQL tham số hóa. Adapter ánh xạ lỗi trùng email sang `DuplicateEmailError` và gắn các thao tác của Unit of Work với cùng một kết nối MySQL.
 - `inventory-images.ts`: đọc multipart/JSON có giới hạn, chuyển payload sang parser nghiệp vụ.
 - `inventory-service.ts`: điều phối kho và kiểm tra màu, danh sách size không trùng, số lượng/ngưỡng từng size, tổng tồn, quyền sở hữu ảnh được giữ lại.
 - `inventory-repository.ts`: SQL và giao dịch ghi hàng/màu/ảnh; chỉ commit sau khi toàn bộ thao tác thành công.
@@ -56,6 +56,10 @@ flowchart LR
 
 Repository hiện dùng Promise và truy vấn MySQL tham số hóa. Interface giữ semantics cũ: `update` trả `null` khi không có hàng, `delete` trả boolean, `ownedImage` chỉ trả ảnh thuộc đúng hàng. `CatalogReader.published()` chỉ trả hàng có ít nhất một màu và ảnh; mỗi màu có tên duy nhất trong hàng. BIGINT được kiểm tra trước khi chuyển sang DTO number; không đưa thông tin hồ sơ admin hoặc hash mật khẩu vào DTO công khai.
 
-Hasher/encoder chạy bất đồng bộ. Mật khẩu không có tài khoản vẫn được hash để giữ hành vi chống dò tài khoản. `LoginAttemptRepository.reserve` kiểm tra và giữ lượt đăng nhập trong transaction MySQL trước khi hash/xác minh, chặn lượt thứ 11 kể cả gửi đồng thời; đăng nhập thành công xóa bộ đếm. Service nhận hàm `transaction` do composition root ghép với `withTransaction`: tạo khách và phiên cùng giao dịch; xóa phiên cũ/tạo phiên mới cùng giao dịch, lỗi ghi giữ phiên cũ. Không giữ giao dịch trong khi chờ hash mật khẩu. Checkout/COD khóa dòng theo thứ tự xác định để chống oversell và hoàn tồn lặp. Kiểm tra quyền, cùng nguồn, dung lượng, loại ảnh, số nguyên và giới hạn tồn được giữ nguyên.
+Hasher và encoder chạy bất đồng bộ. Auth service vẫn hash mật khẩu khi không tìm thấy tài khoản. `LoginAttemptRepository.reserve` giữ lượt đăng nhập trong một giao dịch riêng trước khi xác minh mật khẩu và chặn lượt thứ 11 kể cả khi có yêu cầu đồng thời.
+
+`auth-server.ts` ghép Unit of Work MySQL với auth service. `AuthUnitOfWork.run` cấp các thao tác trên tài khoản, phiên và bộ đếm đã gắn với cùng giao dịch. Khi đăng ký, tạo tài khoản và tạo phiên commit cùng nhau. Khi đăng nhập thành công, xóa bộ đếm, xóa phiên cũ và tạo phiên mới commit cùng nhau. Nếu ghi phiên mới lỗi, rollback khôi phục phiên cũ và bộ đếm trước lúc xoay phiên.
+
+Checkout COD khóa dòng theo thứ tự xác định để chống bán vượt tồn và hoàn tồn lặp.
 
 Chạy `npm test`, `npm run typecheck`, `npm run build`. Các bài kiểm tra API cũ được giữ nguyên; `project-support/tests/backend-services.test.mjs` kiểm tra việc thay dependency và rollback khi ghi lỗi. Kết quả thực chạy và giới hạn nghiệm thu nằm trong `REQUIREMENTS-TRACEABILITY.md`.

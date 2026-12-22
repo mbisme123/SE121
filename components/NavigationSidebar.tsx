@@ -20,7 +20,6 @@ export function NavigationSidebar({ admin = false }: { admin?: boolean }) {
     { label: "Kho hàng", href: "/admin/inventory" },
     { label: "Event giảm giá", href: "/admin/events" },
     { label: "Lịch sử mua hàng", href: "/admin/orders" },
-    { label: "Thanh toán", href: "/admin/payments" },
     { label: "Cửa hàng", href: "/" },
   ] : [
     { label: "Cửa hàng", href: "/" },

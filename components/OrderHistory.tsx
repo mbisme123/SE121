@@ -7,14 +7,35 @@ import { SiteHeader } from "./SiteHeader";
 import { useCart } from "./use-cart";
 import { money } from "../lib/catalog";
 import type { OrderCustomer, OrderHistoryPage, OrderHistoryDetail } from "../lib/order-history";
-import { orderStatusLabels, type OrderStatus, type OrderUpdate } from "../lib/order-lifecycle";
+import { nextFulfillmentStatus, orderStatusLabels, type FulfillmentStatus, type OrderUpdate } from "../lib/order-lifecycle";
 
 const vietnamTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "medium" });
 const emptyFilters = { from: "", to: "", customerId: "" };
+const fulfillmentLabels: Record<FulfillmentStatus, string> = {
+  CONFIRMED: "Xác nhận đơn",
+  SHIPPING: "Xác nhận vận chuyển",
+  DELIVERED: "Xác nhận đã giao",
+};
+type PaymentTone = "paid" | "pending" | "warning" | "failed" | "cancelled";
+
 function paymentLabel(order: Pick<OrderHistoryDetail, "paymentMethod" | "paymentStatus" | "orderStatus">) {
-  if (order.paymentMethod === "CASH") return order.orderStatus === "CANCELLED" ? "Không thu tiền" : order.paymentStatus === "PAID" ? "Đã thu tiền" : "Chờ thu tiền";
-  const status = { PENDING: "Chờ xác nhận", PAID: "Đã thanh toán", EXPIRED: "Hết hạn", REVIEW_REQUIRED: "Cần kiểm tra" }[order.paymentStatus];
-  return `VNPay · ${status}`;
+  if (order.paymentMethod === "CASH") {
+    return order.orderStatus === "CANCELLED"
+      ? "COD · Không thu tiền"
+      : order.paymentStatus === "PAID"
+        ? "COD · Đã thu tiền"
+        : "COD · Chờ thu tiền";
+  }
+  const status = { PENDING: "Chờ thanh toán", PAID: "Đã thanh toán", EXPIRED: "Hết hạn", REVIEW_REQUIRED: "Cần kiểm tra" }[order.paymentStatus];
+  return `Chuyển khoản · ${status}`;
+}
+
+function paymentTone(order: Pick<OrderHistoryDetail, "paymentMethod" | "paymentStatus" | "orderStatus">): PaymentTone {
+  if (order.paymentMethod === "CASH" && order.orderStatus === "CANCELLED") return "cancelled";
+  if (order.paymentStatus === "PAID") return "paid";
+  if (order.paymentStatus === "EXPIRED") return "failed";
+  if (order.paymentStatus === "REVIEW_REQUIRED") return "warning";
+  return "pending";
 }
 
 export function OrderHistory({ admin = false, customers = [] }: { admin?: boolean; customers?: OrderCustomer[] }) {
@@ -34,11 +55,12 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
   const dialog = useRef<HTMLDialogElement>(null);
   const endpoint = admin ? "/api/admin/orders" : "/api/orders";
   const filtered = !!(filters.from || filters.to || filters.customerId);
-  const nextStates: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
-    PENDING: { status: "CONFIRMED", label: "Xác nhận đơn" },
-    CONFIRMED: { status: "SHIPPING", label: "Bắt đầu giao" },
-    SHIPPING: { status: "DELIVERED", label: "Xác nhận đã giao" },
-  };
+  const nextStatus = admin && detail ? nextFulfillmentStatus(detail.orderStatus, detail.paymentMethod, detail.paymentStatus) : undefined;
+  const nextLabel = nextStatus
+    ? nextStatus === "SHIPPING" && detail?.paymentMethod === "CASH"
+      ? "Bắt đầu giao"
+      : fulfillmentLabels[nextStatus]
+    : undefined;
 
   async function updateOrder(input: OrderUpdate) {
     if (!selectedId || updating) return;
@@ -124,8 +146,10 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
           <option value="">Tất cả khách hàng</option>
           {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.fullName} — {customer.email}</option>)}
         </select></label>}
-        <button className="primary-button" type="submit" disabled={loading}>Lọc đơn hàng</button>
-        <button className="text-button" type="button" disabled={loading} onClick={event => { event.currentTarget.form?.reset(); setFilters(emptyFilters); setPage(1); }}>Xóa bộ lọc</button>
+        <div className="history-filter-actions">
+          <button className="primary-button" type="submit" disabled={loading}>Lọc đơn hàng</button>
+          <button className="text-button" type="button" disabled={loading} onClick={event => { event.currentTarget.form?.reset(); setFilters(emptyFilters); setPage(1); }}>Xóa bộ lọc</button>
+        </div>
       </form>
 
       {loading ? <p className="history-message" role="status">Đang tải lịch sử mua hàng…</p> : error ? (
@@ -144,11 +168,16 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
                 <button className="history-order-link" aria-label={`Xem chi tiết đơn ${order.id}`} onClick={() => { setDetail(null); setDetailError(""); setDetailLoading(true); setSelectedId(order.id); }}>
                   <span>Mã đơn</span><strong>{order.id}</strong><Icon name="arrow" size={17} />
                 </button>
-                <span className="history-payment">{orderStatusLabels[order.orderStatus]} · {paymentLabel(order)}</span>
+                <div className="order-status-group" role="group" aria-label="Trạng thái đơn hàng và thanh toán">
+                  <span className="status-badge" data-order-status={order.orderStatus}>{orderStatusLabels[order.orderStatus]}</span>
+                  <span className="status-badge" data-payment-tone={paymentTone(order)}>{paymentLabel(order)}</span>
+                </div>
               </div>
-              <p className="history-date">{vietnamTime.format(order.createdAt)}</p>
-              {order.paymentMethod === "CASH" && <p>Phương thức: COD</p>}
-              {order.paymentMethod === "VNPAY" && order.paymentStatus === "PENDING" && order.paymentExpiresAt != null && <p>Hạn thanh toán: {vietnamTime.format(order.paymentExpiresAt)}</p>}
+              <div className="history-meta">
+                <span className="history-date">{vietnamTime.format(order.createdAt)}</span>
+                <span>Phương thức: {order.paymentMethod === "CASH" ? "COD" : "Chuyển khoản"}</span>
+                {order.paymentMethod === "VNPAY" && order.paymentStatus === "PENDING" && order.paymentExpiresAt != null && <span>Hạn thanh toán: {vietnamTime.format(order.paymentExpiresAt)}</span>}
+              </div>
               {admin && order.customer && <p className="history-buyer"><strong>{order.customer.fullName}</strong><span>{order.customer.email}</span></p>}
               <dl className="history-totals">
                 <div><dt>Số lượng sản phẩm</dt><dd>{order.itemQuantity}</dd></div>
@@ -182,19 +211,26 @@ export function OrderHistory({ admin = false, customers = [] }: { admin?: boolea
         <div className="inventory-dialog-heading"><h2 id="order-detail-title">Chi tiết đơn hàng</h2><button aria-label="Đóng chi tiết đơn hàng" onClick={() => dialog.current?.close()}>×</button></div>
         <p className="history-detail-id">Mã đơn: {selectedId}</p>
         {detailLoading ? <p role="status">Đang tải chi tiết đơn hàng…</p> : detailError ? <div role="alert"><p className="form-error">{detailError}</p><button className="text-button" onClick={() => setDetailRefresh(value => value + 1)}>Thử lại</button></div> : detail && <>
-          <p className="history-date">{vietnamTime.format(detail.createdAt)}</p>
-          <p className="history-payment">{orderStatusLabels[detail.orderStatus]} · {paymentLabel(detail)}{detail.paymentMethod === "CASH" && detail.orderStatus !== "CANCELLED" ? " COD" : ""}</p>
-          {detail.paymentMethod === "CASH" && <p>Phương thức: COD</p>}
-          {detail.paymentMethod === "VNPAY" && detail.paymentStatus === "PENDING" && detail.paymentExpiresAt != null && <p>Hạn thanh toán: {vietnamTime.format(detail.paymentExpiresAt)}</p>}
-          {detail.paidAt !== null && <p>Đã thu tiền lúc {vietnamTime.format(detail.paidAt)}</p>}
-          {detail.cancellationNote && <p role="status">{detail.cancellationNote}</p>}
-          <fieldset disabled={updating} className="history-filters">
+          <div className="order-status-group order-detail-statuses" role="group" aria-label="Trạng thái đơn hàng và thanh toán">
+            <span className="status-badge" data-order-status={detail.orderStatus}>{orderStatusLabels[detail.orderStatus]}</span>
+            <span className="status-badge" data-payment-tone={paymentTone(detail)}>{paymentLabel(detail)}</span>
+          </div>
+          <div className="history-meta">
+            <span className="history-date">{vietnamTime.format(detail.createdAt)}</span>
+            <span>Phương thức: {detail.paymentMethod === "CASH" ? "COD" : "Chuyển khoản"}</span>
+            {detail.paymentMethod === "VNPAY" && detail.paymentStatus === "PENDING" && detail.paymentExpiresAt != null && <span>Hạn thanh toán: {vietnamTime.format(detail.paymentExpiresAt)}</span>}
+            {detail.paidAt !== null && <span>{detail.paymentMethod === "CASH" ? "Đã thu tiền lúc" : "Đã thanh toán lúc"} {vietnamTime.format(detail.paidAt)}</span>}
+          </div>
+          {detail.cancellationNote && <p className="history-note" role="status">{detail.cancellationNote}</p>}
+          <fieldset disabled={updating} className="order-actions">
             <legend>Thao tác đơn hàng</legend>
-            {admin && (detail.paymentMethod === "CASH" || detail.paymentStatus === "PAID") && nextStates[detail.orderStatus] && <button className="primary-button" type="button" onClick={() => updateOrder({ orderStatus: nextStates[detail.orderStatus]!.status })}>{nextStates[detail.orderStatus]!.label}</button>}
-            {detail.paymentMethod === "CASH" && (detail.orderStatus === "PENDING" || (admin && detail.orderStatus === "CONFIRMED")) && <button className="text-button" type="button" onClick={() => updateOrder({ orderStatus: "CANCELLED" })}>Hủy đơn</button>}
-            {admin && detail.paymentMethod === "CASH" && detail.orderStatus === "DELIVERED" && detail.paymentStatus === "PENDING" && <button className="primary-button" type="button" onClick={() => updateOrder({ paymentStatus: "PAID" })}>Xác nhận đã thu tiền</button>}
-            {detail.paymentMethod === "VNPAY" && detail.orderStatus !== "CANCELLED" && <p>Để được hỗ trợ hủy đơn VNPay, vui lòng liên hệ quản trị viên.</p>}
-            <button className="text-button" type="button" onClick={() => { setDetailRefresh(value => value + 1); setRefresh(value => value + 1); }}>Tải lại đơn</button>
+            <div className="order-actions-row">
+              {nextStatus && nextLabel && <button className="primary-button" type="button" onClick={() => updateOrder({ orderStatus: nextStatus })}>{nextLabel}</button>}
+              {detail.paymentMethod === "CASH" && (detail.orderStatus === "PENDING" || (admin && detail.orderStatus === "CONFIRMED")) && <button className="secondary-button order-cancel-button" type="button" onClick={() => updateOrder({ orderStatus: "CANCELLED" })}>Hủy đơn</button>}
+              {admin && detail.paymentMethod === "CASH" && detail.orderStatus === "DELIVERED" && detail.paymentStatus === "PENDING" && <button className="primary-button" type="button" onClick={() => updateOrder({ paymentStatus: "PAID" })}>Xác nhận đã thu tiền</button>}
+              <button className="secondary-button order-reload-button" type="button" onClick={() => { setDetailRefresh(value => value + 1); setRefresh(value => value + 1); }}>Tải lại đơn</button>
+            </div>
+            {detail.paymentMethod === "VNPAY" && detail.orderStatus !== "CANCELLED" && <p className="order-actions-note">Để được hỗ trợ hủy đơn chuyển khoản, vui lòng liên hệ quản trị viên.</p>}
           </fieldset>
           <div className="history-addresses">
             {admin && detail.customer && <section><h3>Tài khoản người đặt</h3><p>{detail.customer.fullName}</p><p>{detail.customer.email}</p></section>}

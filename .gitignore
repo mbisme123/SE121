@@ -11,6 +11,7 @@ out/
 test-results/
 .tmp/
 tmp/
+/debug.log
 .archify/
 data/
 project-support/tasks/plan.md

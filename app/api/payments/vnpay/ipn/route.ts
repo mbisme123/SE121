@@ -1,3 +1,3 @@
-import { vnpayIpnGET } from "../../../../../lib/payment-api";
-export const runtime = "nodejs";
-export const GET = vnpayIpnGET;
+export function GET() {
+  return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+}

@@ -34,9 +34,14 @@ test("TC-TK-017, TC-LS-001, TC-LS-032: CUSTOMER đăng nhập và xem lịch s�
   await page.getByRole("link", { name: "Lịch sử mua hàng" }).click();
   await expect(page).toHaveURL(/\/account\/orders$/);
   await expect(page.getByRole("heading", { name: "Lịch sử mua hàng" })).toBeVisible();
-  await expect(page.getByText(/21 đơn hàng/)).toBeVisible();
-  await expect(page.getByText("Chờ xác nhận · Chờ thu tiền").first()).toBeVisible();
-  await page.getByRole("button", { name: /Xem chi tiết đơn/ }).first().click();
+  await page.getByLabel("Từ ngày").fill("2026-10-15");
+  await page.getByLabel("Đến ngày").fill("2026-10-15");
+  await page.getByRole("button", { name: "Lọc đơn hàng" }).click();
+  const detailButton = page.getByRole("button", { name: "Xem chi tiết đơn test-order-010" });
+  const card = page.getByRole("listitem").filter({ has: detailButton });
+  await expect(card.getByText("Chờ xác nhận", { exact: true })).toBeVisible();
+  await expect(card.getByText("COD · Chờ thu tiền", { exact: true })).toBeVisible();
+  await detailButton.click();
   await expect(page.getByRole("heading", { name: "Chi tiết đơn hàng" })).toBeVisible();
   await expect(page.getByText("Thông tin nhận hàng")).toBeVisible();
 });

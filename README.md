@@ -97,9 +97,32 @@ PDF A4 ngang, font nhúng tiếng Việt, lặp đầu bảng và số trang; xu
 
 Database thử độc lập: `npm run db:test:setup` migrate và tạo fixture trong database từ `TEST_DATABASE_URL` với 4 tài khoản, 7 hàng và 24 đơn cố định. Sau khi build, `npm run test:app` mở ứng dụng tại `http://localhost:3100` (dùng hồ sơ trình duyệt riêng hoặc cửa sổ ẩn danh). Dừng ứng dụng test rồi dùng `npm run db:test:reset` để khôi phục bộ mẫu trong một transaction. Script từ chối database không có hậu tố `_test`/`_dev` hoặc trùng database phát triển. Tài khoản, số liệu đối chiếu và cách dùng: [project-support/docs/test-database.md](project-support/docs/test-database.md).
 
-### Trình diễn thanh toán VNPay giả lập
+### Trình diễn chuyển khoản giả lập
 
-Không cần tài khoản VNPay hoặc tunnel. Cấu hình `TEST_DATABASE_URL` trỏ tới MySQL trên máy này với tên database kết thúc `_test`, khác database ứng dụng. Chạy `npm run db:test:setup` (tạo dữ liệu mẫu; không dùng cho dữ liệu cần giữ), sau đó `npm run build` và `npm run demo:vnpay`. Lệnh in ra địa chỉ dạng `http://192.168.x.x:3100`; mở đúng địa chỉ đó trên máy tính, đăng nhập bằng `test.customer1@gmail.com` / `12345678`, chọn sản phẩm, đặt hàng và chọn **VNPay giả lập**. Máy tính hiển thị QR; điện thoại cùng Wi-Fi quét bằng camera, mở trang xác nhận rồi chọn kết quả. Máy tính tự cập nhật khi thành công. Không nhập thẻ và không có tiền thật. Trường hợp thất bại vẫn giữ đơn chờ xử lý, không tự hoàn tồn khi chưa đối soát. Nếu lệnh chọn nhầm card VPN/ảo, đặt `VNPAY_DEMO_LAN_ADDRESS` bằng một địa chỉ riêng đang hoạt động được lệnh liệt kê rồi chạy lại. Nếu điện thoại không mở được liên kết, cho phép Node.js qua Windows Firewall ở mạng riêng và kiểm tra hai thiết bị cùng Wi-Fi. Dừng bằng Ctrl+C; `npm run db:test:reset` xóa thay đổi trong database thử và khôi phục dữ liệu mẫu. `npm run test:vnpay-demo` tự build, reset database, mở server QR và chạy kiểm thử Chromium bắt buộc mà không bỏ qua.
+Chuyển khoản giả lập chạy cục bộ trên một máy với Next.js và MySQL `_test`, không kết nối cổng thanh toán hay tài khoản ngân hàng thật. Cấu hình `TEST_DATABASE_URL` trỏ tới MySQL trên máy này với tên database kết thúc `_test`, khác database phát triển. Chạy `npm run db:test:setup`, `npm run build` rồi `npm run demo:vnpay` (mặc định mở tại `http://localhost:3100`).
+
+Đăng nhập bằng `test.customer1@gmail.com` / `12345678`, thêm sản phẩm vào giỏ, đặt hàng và chọn **Chuyển khoản**. Màn hình trình diễn hiển thị số tiền, mã QR minh họa tạo cục bộ (không trỏ tới tài khoản ngân hàng), bộ đếm ngược **5 phút (300 giây)** theo thời hạn máy chủ cùng hai nút **Xác nhận thanh toán** và **Hủy**:
+
+- **Xác nhận thanh toán** trước hạn: hiển thị **Thanh toán thành công**, ghi nhận đơn đã thanh toán, chỉ trừ đúng số lượng đã mua khỏi giỏ một lần (giữ lại các sản phẩm/số lượng thêm sau đó) và tự động quay về `/` sau 5 giây.
+- **Hủy** trước hạn: hiển thị **Thanh toán thất bại**, hủy đơn và hoàn tồn kho đúng một lần trong cùng transaction, giữ nguyên giỏ hàng và tự động quay về `/` sau 5 giây.
+- **Hết hạn 5 phút**: máy chủ từ chối xác nhận muộn, hiển thị **Thanh toán thất bại** và **Đã hết thời gian thanh toán**, hủy đơn, hoàn tồn kho đúng một lần, giữ nguyên giỏ hàng và tự động quay về `/` sau 5 giây. Tiến trình demo có cơ chế quét hạn cục bộ theo lô nhỏ (kèm chạy bù khi khởi động lại) để tự hoàn tồn cho các đơn quá hạn khi đóng tab.
+
+Phiên bản này chỉ tạo giao dịch chuyển khoản demo. IPN, tác vụ đối soát và màn hình xử lý giao dịch VNPay Sandbox trước đây đã ngừng hoạt động. Nếu nâng cấp một môi trường từng dùng Sandbox, cần xử lý các giao dịch `PENDING`, `REVIEW_REQUIRED` và các mặt hàng đang bị giữ trước khi chuyển phiên bản. Luồng demo chỉ xử lý bản ghi có URL demo cục bộ. Migration `006_drop_vnpay_operations` sẽ dọn an toàn các bảng/cột/ràng buộc đối soát cũ (`payment_review_resolution_events`, `payment_reconcile_runs`, `review_resolution_kind`, `payment_review_resolution_check`) một cách idempotent trên cả DB mới lẫn DB từng chạy `005`.
+
+Chế độ quét bằng điện thoại qua mạng nội bộ là tùy chọn: chạy `npm run demo:vnpay -- --lan` (có thể đặt `VNPAY_DEMO_LAN_ADDRESS` nếu máy có nhiều card mạng/VPN). Khi cần khôi phục dữ liệu mẫu, dừng server bằng Ctrl+C rồi chạy `npm run db:test:reset`. Kiểm thử tự động đầu-cuối: `npm run test:vnpay-demo` (mặc định localhost) hoặc `npm run test:vnpay-demo -- --lan` (chế độ LAN).
+
+Để kiểm tra đủ 5 phút trên đồng hồ thật, dừng máy chủ demo và chạy đoạn PowerShell dưới đây. Lệnh tự build, **đặt lại dữ liệu trong database thử nghiệm** rồi chạy Chromium. Chỉ dùng với database thử nghiệm có thể tạo lại.
+
+```powershell
+$env:VNPAY_DEMO_REAL_TIMEOUT = '1'
+try {
+  npm.cmd run test:vnpay-demo
+} finally {
+  Remove-Item Env:VNPAY_DEMO_REAL_TIMEOUT -ErrorAction SilentlyContinue
+}
+```
+
+Cờ này chỉ tác động đến Playwright. Ca hết hạn kiểm tra khoảng cách 300 giây trong MySQL, đối chiếu đồng hồ sau khi tải lại trang, chờ kết quả thất bại, kiểm tra hoàn tồn, từ chối xác nhận muộn và giữ giỏ khi về trang chủ. Mặc định, ca này rút ngắn hạn của riêng đơn thử còn 1,5 giây.
 
 Lịch sử mua hàng: `/account/orders` chỉ cho khách xem đơn của chính tài khoản; khách chưa đăng nhập chuyển `/account`, admin vào URL khách chuyển `/admin/orders`. Admin xem tất cả đơn tại `/admin/orders`, có bộ lọc tài khoản khách. Cả hai lọc từ/đến ngày theo giờ Việt Nam, phân trang 20 đơn và mở dialog chi tiết. Giao diện hiển thị riêng trạng thái đơn và thanh toán; khách/admin có các thao tác vòng đời phù hợp với quyền. Chi tiết dùng tên/giá/màu/size đã chụp trong đơn, không phụ thuộc kho hiện tại. Lịch sử không cho sửa nội dung đơn và chưa xuất PDF theo từng đơn.
 
@@ -124,9 +147,3 @@ Tài liệu, đặc tả, Archify, kiểm thử, báo cáo và tệp tạm đư�
 
 
 SRS chuẩn hiện hành: [SRS](project-support/docs/SRS.md), [truy vết](project-support/docs/REQUIREMENTS-TRACEABILITY.md). Cập nhật 22/11/2026: Next.js 16.4.6 đã áp dụng bản vá theo policy `security`; `npm audit` không còn advisory, 142/142 Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đạt. Bộ UI đã nghiệm thu thêm quản lý kho, vòng đời/hủy/thu COD của đơn hàng, báo cáo và xuất PDF. Bằng chứng: [RUN-20261122-HARDENING](project-support/docs/verification/2026-11-22/RUN-20261122-HARDENING/run-summary.md).
-
-## VNPay Sandbox
-
-Thiết lập credential Sandbox, tunnel HTTPS và lịch đối soát theo [hướng dẫn vận hành VNPay](project-support/docs/vnpay-sandbox.md). Không dùng cấu hình này cho giao dịch thật. Chỉ IPN hợp lệ ghi thanh toán; trạng thái không rõ giữ tồn để kiểm tra. Thử tay Sandbox thật vẫn phụ thuộc credential và tunnel của người vận hành.
-
-Quản trị viên dùng `/admin/payments` để xem hàng đợi, lịch chạy đối soát và ghi nhận kết quả sau khi kiểm tra trực tiếp trên VNPay Sandbox. “Ghi nhận hoàn tiền Sandbox” là xác nhận thao tác đã thực hiện bên ngoài; ứng dụng không gọi API hoàn tiền. Lịch Windows cần người vận hành cho phép đăng ký và phải được nghiệm thu bằng hai lần chạy tự động liên tiếp.

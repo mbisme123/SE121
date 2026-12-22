@@ -1,9 +1,11 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { syncInventoryTotals } from "./inventory-repository.ts";
 import { OrderLifecycleConflict } from "./order-lifecycle.ts";
+import { compareOrderLines } from "./orders.ts";
 type Line = RowDataPacket & {productId:string;color:string;size:string;quantity:number};
 export async function restoreOrderStock(db: PoolConnection, orderId: string) {
   const [lines] = await db.execute<Line[]>("SELECT product_id AS productId, color, size, quantity FROM order_items WHERE order_id = ? ORDER BY product_id, color, size", [orderId]);
+  lines.sort(compareOrderLines);
   const productIds = [...new Set(lines.map(line => line.productId))].sort();
   const totals = new Map<string, number>();
   for (const productId of productIds) {

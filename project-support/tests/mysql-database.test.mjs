@@ -43,8 +43,6 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "order_lifecycle",
     "orders",
     "payment_attempts",
-    "payment_reconcile_runs",
-    "payment_review_resolution_events",
     "sale_event_products",
     "sale_events",
     "sessions",
@@ -76,7 +74,6 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
     { tableName: "orders", columnName: "user_id", referencedTableName: "users", deleteRule: "RESTRICT" },
     { tableName: "payment_attempts", columnName: "order_id", referencedTableName: "orders", deleteRule: "RESTRICT" },
-    { tableName: "payment_review_resolution_events", columnName: "attempt_id", referencedTableName: "payment_attempts", deleteRule: "RESTRICT" },
     { tableName: "sale_event_products", columnName: "event_id", referencedTableName: "sale_events", deleteRule: "CASCADE" },
     { tableName: "sale_event_products", columnName: "product_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
     { tableName: "sessions", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
@@ -109,12 +106,9 @@ test("VNPay migration preserves paid COD and refuses rollback with online orders
   const connection = await database.getPool().getConnection();
   const up = await readFile(new URL("../../database/migrations/004_vnpay_payments.up.sql", import.meta.url), "utf8");
   const down = await readFile(new URL("../../database/migrations/004_vnpay_payments.down.sql", import.meta.url), "utf8");
-  const down005 = await readFile(new URL("../../database/migrations/005_vnpay_operations.down.sql", import.meta.url), "utf8");
-  const up005 = await readFile(new URL("../../database/migrations/005_vnpay_operations.up.sql", import.meta.url), "utf8");
   const userId = "vnpay-migration-test-user", orderId = "vnpay-migration-test-order";
   try {
     await connection.query("SET @FORME_ALLOW_TEST_DOWN = 1, @FORME_TEST_DATABASE = DATABASE()");
-    await runSql(connection, down005);
     await runSql(connection, down);
     await connection.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES (?, 'Test User', 'vnpay-migration-test@gmail.com', 'fixture', 'CUSTOMER', 0)", [userId]);
     await connection.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?,?,?,?,'Test User','0900000000','test address','CASH','PENDING',10000,0,10000,0)", [orderId,userId,orderId,'0'.repeat(64)]);
@@ -139,7 +133,6 @@ test("VNPay migration preserves paid COD and refuses rollback with online orders
     await connection.execute("DELETE FROM order_lifecycle WHERE order_id=?", [orderId]);
     await connection.execute("DELETE FROM orders WHERE id=?", [orderId]);
     await connection.execute("DELETE FROM users WHERE id=?", [userId]);
-    await runSql(connection, up005);
     connection.release();
   }
 });
@@ -181,10 +174,64 @@ test("MySQL identifiers and idempotency keys are case-sensitive while email is n
   }
 });
 
+test("migration 006 safely drops legacy 005 VNPay operations tables and constraints", async () => {
+  const pool = database.getPool();
+  await database.runMigrations(pool);
+  const connection = await pool.getConnection();
+  const up006 = await readFile(new URL("../../database/migrations/006_drop_vnpay_operations.up.sql", import.meta.url), "utf8");
+  const userId = "vnpay-006-test-user", orderId = "vnpay-006-test-order", attemptId = "vnpay-006-test-attempt";
+  try {
+    await connection.query("ALTER TABLE payment_attempts ADD COLUMN review_resolution_kind VARCHAR(32) NULL");
+    await connection.query("ALTER TABLE payment_attempts MODIFY review_resolved_by VARCHAR(191) NULL");
+    await connection.query(
+      "ALTER TABLE payment_attempts ADD CONSTRAINT payment_review_resolution_check CHECK ((review_resolved_at IS NULL AND review_resolved_by IS NULL AND review_resolution_ref IS NULL AND review_resolution_kind IS NULL) OR (review_resolved_at IS NOT NULL AND review_resolved_by IS NOT NULL AND review_resolution_ref IS NOT NULL AND review_resolution_kind IS NOT NULL AND review_resolution_kind IN ('NO_CHARGE_CONFIRMED','SANDBOX_REFUND_RECORDED','LEGACY_MANUAL_REVIEW')))",
+    );
+    await connection.query(`CREATE TABLE payment_reconcile_runs (
+      id VARCHAR(191) PRIMARY KEY, trigger_source VARCHAR(16) NOT NULL, started_at BIGINT UNSIGNED NOT NULL,
+      finished_at BIGINT UNSIGNED NULL, status VARCHAR(16) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+    await connection.query(`CREATE TABLE payment_review_resolution_events (
+      id VARCHAR(191) PRIMARY KEY, attempt_id VARCHAR(191) NOT NULL, resolution_kind VARCHAR(32) NOT NULL,
+      resolution_ref VARCHAR(100) NOT NULL, resolved_by VARCHAR(191) NOT NULL, resolved_at BIGINT UNSIGNED NOT NULL,
+      CONSTRAINT payment_review_event_attempt_fk FOREIGN KEY (attempt_id) REFERENCES payment_attempts(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`);
+    await connection.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES (?, 'Legacy User', 'vnpay-006-test@gmail.com', 'fixture', 'CUSTOMER', 0)", [userId]);
+    await connection.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES (?,?,?,?,'Legacy User','0900000000','test address','VNPAY','REVIEW_REQUIRED',10000,0,10000,0)", [orderId, userId, orderId, "0".repeat(64)]);
+    await connection.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at,review_resolved_at,review_resolved_by,review_resolution_ref,review_resolution_kind) VALUES (?,?,'VNPAY','vnpay006ref',10000,'REVIEW_REQUIRED','/payment/vnpay/demo?txnRef=vnpay006ref',1,2,1,1,'admin-1','REF-1','NO_CHARGE_CONFIRMED')", [attemptId, orderId]);
+    await connection.execute("INSERT INTO payment_review_resolution_events (id,attempt_id,resolution_kind,resolution_ref,resolved_by,resolved_at) VALUES ('vnpay-006-evt',?,'NO_CHARGE_CONFIRMED','REF-1','admin-1',1)", [attemptId]);
+
+    await runSql(connection, up006);
+    await runSql(connection, up006);
+
+    const [legacyTables] = await connection.query(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('payment_reconcile_runs','payment_review_resolution_events')",
+    );
+    assert.equal(legacyTables.length, 0);
+    const [legacyCols] = await connection.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'payment_attempts' AND column_name = 'review_resolution_kind'",
+    );
+    assert.equal(legacyCols.length, 0);
+    const [legacyChecks] = await connection.query(
+      "SELECT constraint_name FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND table_name = 'payment_attempts' AND constraint_name = 'payment_review_resolution_check'",
+    );
+    assert.equal(legacyChecks.length, 0);
+    const [resolvedByCol] = await connection.query(
+      "SELECT character_maximum_length AS maxLen FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'payment_attempts' AND column_name = 'review_resolved_by'",
+    );
+    assert.equal(Number(resolvedByCol[0].maxLen), 64);
+  } finally {
+    await runSql(connection, up006).catch(() => {});
+    await connection.execute("DELETE FROM payment_attempts WHERE order_id = ?", [orderId]);
+    await connection.execute("DELETE FROM orders WHERE id = ?", [orderId]);
+    await connection.execute("DELETE FROM users WHERE id = ?", [userId]);
+    connection.release();
+  }
+});
+
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downMigrations = await Promise.all(["005_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+  const downMigrations = await Promise.all(["006_drop_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
     name,
     sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
   })));
