@@ -249,6 +249,29 @@ del {
   min-height: 560px;
   overflow: hidden;
 }
+.hero-banner {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  margin-bottom: 32px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #6c080b;
+}
+.hero-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  object-position: center 20%;
+  transition: transform 500ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero-banner:hover img {
+    transform: scale(1.015);
+  }
+}
 .hero-copy {
   padding: 48px 40px 48px 0;
   display: flex;
@@ -2588,6 +2611,7 @@ dialog[open]::backdrop { opacity: 1; }
 }
 @media (max-width: 768px) {
   .hero { grid-template-columns: 1fr; margin-top: 24px; }
+  .hero-banner { margin-bottom: 24px; border-radius: 8px; }
   .hero-copy { padding: 20px 0 32px; }
   .hero h1 { font-size: 64px; margin-bottom: 22px; }
   .hero-description { max-width: 40ch; }
@@ -2618,6 +2642,7 @@ dialog[open]::backdrop { opacity: 1; }
   .cart-button > svg { display: block; }
   .cart-count { position: absolute; right: 0; top: 0; min-width: 18px; width: 18px; height: 18px; font-size: 11px; }
   .hero { margin-bottom: 28px; }
+  .hero-banner { margin-bottom: 18px; border-radius: 8px; }
   .hero-copy { padding-top: 10px; }
   .hero h1 { font-size: clamp(46px, 13vw, 60px); line-height: 1.16; }
   .hero-description { font-size: 16px; }

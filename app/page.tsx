@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Icon } from "../components/Icon";
@@ -226,6 +227,20 @@ function StorefrontContent() {
         </section>}
         {!pricingFresh && <div className="pricing-stale" role="alert"><p>Giá khuyến mãi cần được cập nhật trước khi đặt hàng.</p><button className="text-button" onClick={retry}>Cập nhật giá</button></div>}
         <section className="hero" aria-labelledby="hero-title">
+          <Link
+            className="hero-banner"
+            href="/#collection"
+            data-reveal="0"
+          >
+            <Image
+              src="/forme-tet-rang-ro.png"
+              alt="FORME Tết Rạng Rỡ — Bộ sưu tập áo dài Tết tối giản"
+              width={2172}
+              height={724}
+              sizes="(max-width: 1600px) 90vw, 1440px"
+              preload
+            />
+          </Link>
           <div className="hero-copy">
             <h1 id="hero-title" data-reveal="0">
               Chất riêng.
