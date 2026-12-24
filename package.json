@@ -30,7 +30,9 @@
     "test:self-healing": "playwright test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts --grep-invert @real-llm",
     "self-healing:llm:check": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/check-self-healing-llm.mjs",
     "demo:self-healing": "npm run self-healing:llm:check && node --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts --grep @real-llm",
-    "self-healing:summary": "node scripts/summarize-self-healing.mjs"
+    "self-healing:summary": "node scripts/summarize-self-healing.mjs",
+    "benchmark:self-healing": "node --env-file-if-exists=.env.local project-support/self-healing/benchmark/run.ts",
+    "benchmark:self-healing:report": "node project-support/self-healing/benchmark/report.mjs"
   },
   "dependencies": {
     "mysql2": "^3.24.6",
