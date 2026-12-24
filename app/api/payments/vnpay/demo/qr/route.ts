@@ -1,8 +1,8 @@
 import { authService } from '../../../../../../lib/auth-server';
 import { cookieValue, error, noStore } from '../../../../../../lib/http';
-import { createDemoScanToken, isDemoLanMode, isVnpayDemo } from '../../../../../../lib/vnpay-demo';
+import { isVnpayDemo } from '../../../../../../lib/vnpay-demo';
 import { getDemoPayment } from '../../../../../../lib/vnpay-demo-payment';
-import { createDemoLocalQrPayload, createDemoQrDataUrl, createDemoScanUrl } from '../../../../../../lib/vnpay-demo-qr';
+import { createDemoLocalQrPayload, createDemoQrDataUrl } from '../../../../../../lib/vnpay-demo-qr';
 
 export const runtime = 'nodejs';
 export async function GET(request: Request) {
@@ -59,33 +59,6 @@ export async function GET(request: Request) {
       );
     }
 
-    if (isDemoLanMode(process.env)) {
-      const origin = process.env.VNPAY_DEMO_PUBLIC_ORIGIN!;
-      const tokenExpiry = Math.min(payment.expiresAt, now + 900_000);
-      const token = createDemoScanToken({
-        txnRef,
-        expiresAt: tokenExpiry,
-        now,
-        secret: process.env.VNPAY_DEMO_SCAN_SECRET!,
-      });
-      const scanUrl = createDemoScanUrl({ origin, token });
-      return Response.json(
-        {
-          data: {
-            mode: 'lan',
-            orderId: payment.orderId,
-            txnRef: payment.txnRef,
-            amount: payment.amount,
-            qrDataUrl: await createDemoQrDataUrl(scanUrl),
-            scanUrl,
-            expiresAt: payment.expiresAt,
-            serverTime: now,
-          },
-        },
-        { headers: noStore() },
-      );
-    }
-
     const qrPayload = createDemoLocalQrPayload({
       orderId: payment.orderId,
       txnRef: payment.txnRef,
@@ -94,7 +67,6 @@ export async function GET(request: Request) {
     return Response.json(
       {
         data: {
-          mode: 'localhost',
           orderId: payment.orderId,
           txnRef: payment.txnRef,
           amount: payment.amount,

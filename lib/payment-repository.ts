@@ -98,7 +98,7 @@ function buildStatusView(input: {
 }
 
 export const paymentRepository = {
-  async demoAttempt(txnRef: string, ownerId?: string) {
+  async demoAttempt(txnRef: string, ownerId: string) {
     const [rows] = await getPool().execute<DemoAttemptRow[]>(
       `SELECT p.order_id AS orderId, p.txn_ref AS txnRef, p.amount, p.status,
               COALESCE(l.status, 'PENDING') AS orderStatus, p.expires_at AS expiresAt,
@@ -106,8 +106,8 @@ export const paymentRepository = {
        FROM payment_attempts p
        JOIN orders o ON o.id = p.order_id
        LEFT JOIN order_lifecycle l ON l.order_id = o.id
-       WHERE p.txn_ref = ? AND o.payment_method = 'VNPAY' AND p.payment_url LIKE ?${ownerId !== undefined ? " AND o.user_id = ?" : ""}`,
-      ownerId !== undefined ? [txnRef, demoPaymentUrlPattern, ownerId] : [txnRef, demoPaymentUrlPattern],
+       WHERE p.txn_ref = ? AND o.payment_method = 'VNPAY' AND p.payment_url LIKE ? AND o.user_id = ?`,
+      [txnRef, demoPaymentUrlPattern, ownerId],
     );
     const row = rows[0];
     if (!row) return null;

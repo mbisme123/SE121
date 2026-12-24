@@ -1,15 +1,4 @@
 import QRCode from 'qrcode';
-import { isDemoLanOrigin } from './vnpay-demo.ts';
-
-export function createDemoScanUrl(input:{origin:string;token:string}) {
-  if (!/^[A-Za-z0-9_.-]{1,512}$/.test(input.token)) throw new Error('Invalid demo scan token');
-  let origin:URL;
-  try { origin=new URL(input.origin); } catch { throw new Error('Invalid demo origin'); }
-  if (!isDemoLanOrigin(input.origin)) throw new Error('Invalid demo origin');
-  const target=new URL('/payment/vnpay/demo/scan',origin);
-  target.searchParams.set('token',input.token);
-  return target.toString();
-}
 
 export function createDemoLocalQrPayload(input:{orderId:string;txnRef:string;amount:number}) {
   if (!input.orderId || input.orderId.length > 100 || !/^[A-Za-z0-9]{1,100}$/.test(input.txnRef) || !Number.isSafeInteger(input.amount) || input.amount < 1) {

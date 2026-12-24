@@ -321,81 +321,13 @@ test('closed-tab overdue order is expired by local sweeper, foreign/cross-origin
   expect(await variantStock(product.id, color, size)).toBe(stockBefore - 1);
 });
 
-test('LAN opt-in mode: phone scan confirms and cancels with real-time desktop updates and stock restoration', async ({ page, browser }) => {
-  const config = await (await page.request.get('/api/payments/vnpay/availability')).json();
-  test.skip(!config.demo || config.mode !== 'lan', 'Requires npm run demo:vnpay -- --lan');
-
-  await loginAs(page, 'test.customer1@gmail.com');
-  const product = await fetchCatalogProduct(page, 'test-product-01');
-  const color = product.colors[0];
-  const size = 'S';
-  const stockBefore = await variantStock(product.id, color, size);
-
-  // Branch A: Phone confirms payment
-  const checkout1 = await page.request.post('/api/orders', {
+test('removed payment scan page and API return 404', async ({ page }) => {
+  expect((await page.goto('/payment/vnpay/demo/scan'))?.status()).toBe(404);
+  expect((await page.request.get('/api/payments/vnpay/demo/scan')).status()).toBe(404);
+  expect((await page.request.post('/api/payments/vnpay/demo/scan', {
     headers: { Origin: demoOrigin },
-    data: {
-      idempotencyKey: randomUUID(),
-      paymentMethod: 'VNPAY',
-      fullName: 'LAN User',
-      phone: '0900000000',
-      address: '123 LAN Street',
-      items: [{ productId: product.id, color, size, quantity: 1 }],
-    },
-  });
-  expect(checkout1.status()).toBe(201);
-  const ref1 = (await checkout1.json()).data.payment.txnRef as string;
-  await page.goto(`/payment/vnpay/demo?txnRef=${ref1}`);
-  await expect(page.getByRole('img', { name: 'Mã QR chuyển khoản' })).toBeVisible();
-
-  const qr1 = (await (await page.request.get(`/api/payments/vnpay/demo/qr?txnRef=${ref1}`)).json()).data;
-  expect(qr1.mode).toBe('lan');
-  const scanUrl1 = new URL(qr1.scanUrl);
-  const token1 = scanUrl1.searchParams.get('token')!;
-  const phoneCtx1 = await browser.newContext();
-  const phone1 = await phoneCtx1.newPage();
-  await phone1.goto(`${demoOrigin}${scanUrl1.pathname}${scanUrl1.search}`);
-  await expect(phone1.getByRole('heading', { name: 'Xác nhận chuyển khoản' })).toBeVisible();
-
-  const tampered = `${token1.slice(0, -1)}${token1.endsWith('x') ? 'y' : 'x'}`;
-  expect((await phone1.request.post(`${demoOrigin}/api/payments/vnpay/demo/scan`, { headers: { Origin: demoOrigin }, data: { token: tampered, action: 'confirm' } })).status()).toBe(404);
-
-  await phone1.getByRole('button', { name: 'Xác nhận thanh toán' }).click();
-  await expect(phone1.getByRole('heading', { name: 'Thanh toán thành công' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Thanh toán thành công' })).toBeVisible({ timeout: 10_000 });
-  expect((await phone1.request.post(`${demoOrigin}/api/payments/vnpay/demo/scan`, { headers: { Origin: demoOrigin }, data: { token: token1, action: 'confirm' } })).status()).toBe(409);
-  await phoneCtx1.close();
-  expect(await variantStock(product.id, color, size)).toBe(stockBefore - 1);
-
-  // Branch B: Phone cancels payment -> order cancelled + stock restored once + desktop shows Thanh toán thất bại
-  const checkout2 = await page.request.post('/api/orders', {
-    headers: { Origin: demoOrigin },
-    data: {
-      idempotencyKey: randomUUID(),
-      paymentMethod: 'VNPAY',
-      fullName: 'LAN User',
-      phone: '0900000000',
-      address: '123 LAN Street',
-      items: [{ productId: product.id, color, size, quantity: 1 }],
-    },
-  });
-  expect(checkout2.status()).toBe(201);
-  const ref2 = (await checkout2.json()).data.payment.txnRef as string;
-  await page.goto(`/payment/vnpay/demo?txnRef=${ref2}`);
-  const qr2 = (await (await page.request.get(`/api/payments/vnpay/demo/qr?txnRef=${ref2}`)).json()).data;
-  const scanUrl2 = new URL(qr2.scanUrl);
-  const phoneCtx2 = await browser.newContext();
-  const phone2 = await phoneCtx2.newPage();
-  await phone2.goto(`${demoOrigin}${scanUrl2.pathname}${scanUrl2.search}`);
-  await phone2.getByRole('button', { name: 'Hủy' }).click();
-  await expect(phone2.getByRole('heading', { name: 'Thanh toán thất bại' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Thanh toán thất bại' })).toBeVisible({ timeout: 10_000 });
-  await phoneCtx2.close();
-  const status2 = (await (await page.request.get(`/api/payments/vnpay/status?txnRef=${ref2}`)).json()).data;
-  expect(status2.paymentStatus).toBe('EXPIRED');
-  expect(status2.orderStatus).toBe('CANCELLED');
-  expect(status2.failureReason).toBe('cancelled');
-  expect(await variantStock(product.id, color, size)).toBe(stockBefore - 1);
+    data: {},
+  })).status()).toBe(404);
 });
 
 test('paid transfer stays PENDING until admin confirms shipping, supports legacy CONFIRMED, and blocks customer or unpaid orders', async ({ page, browser }) => {

@@ -174,7 +174,7 @@ Chuyển khoản giả lập chạy cục bộ trên một máy với Next.js v�
 
 Phiên bản này chỉ tạo giao dịch chuyển khoản demo. IPN, tác vụ đối soát và màn hình xử lý giao dịch VNPay Sandbox trước đây đã ngừng hoạt động. Nếu nâng cấp một môi trường từng dùng Sandbox, cần xử lý các giao dịch `PENDING`, `REVIEW_REQUIRED` và các mặt hàng đang bị giữ trước khi chuyển phiên bản. Luồng demo chỉ xử lý bản ghi có URL demo cục bộ. Migration `006_drop_vnpay_operations` sẽ dọn an toàn các bảng/cột/ràng buộc đối soát cũ (`payment_review_resolution_events`, `payment_reconcile_runs`, `review_resolution_kind`, `payment_review_resolution_check`) một cách idempotent trên cả DB mới lẫn DB từng chạy `005`.
 
-Chế độ quét bằng điện thoại qua mạng nội bộ là tùy chọn: chạy `npm run demo:vnpay -- --lan` (có thể đặt `VNPAY_DEMO_LAN_ADDRESS` nếu máy có nhiều card mạng/VPN). Khi cần khôi phục dữ liệu mẫu, dừng server bằng Ctrl+C rồi chạy `npm run db:test:reset`. Kiểm thử tự động đầu-cuối: `npm run test:vnpay-demo` (mặc định localhost) hoặc `npm run test:vnpay-demo -- --lan` (chế độ LAN).
+Khi cần khôi phục dữ liệu mẫu, dừng server bằng Ctrl+C rồi chạy `npm run db:test:reset`. Kiểm thử đầu-cuối trên localhost bằng `npm run test:vnpay-demo`.
 
 Để kiểm tra đủ 5 phút trên đồng hồ thật, dừng máy chủ demo và chạy đoạn PowerShell dưới đây. Lệnh tự build, **đặt lại dữ liệu trong database thử nghiệm** rồi chạy Chromium. Chỉ dùng với database thử nghiệm có thể tạo lại.
 

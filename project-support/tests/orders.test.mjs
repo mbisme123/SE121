@@ -406,7 +406,7 @@ test("locale-divergent carts and Unicode collation ties share a fixed order, has
 
 test('VNPay checkout without server configuration is unavailable before any stock change', async () => {
   await fixture('vnpay-unavailable');
-  const keys = ['VNPAY_DEMO', 'VNPAY_DEMO_SCAN_SECRET'];
+  const keys = ['VNPAY_DEMO'];
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   try {
     for (const key of keys) delete process.env[key];
@@ -427,7 +427,7 @@ test('order input accepts VNPay without weakening existing payment validation', 
 
 test('simulated checkout returns a replayable local redirect and handles previously stored URLs', async () => {
   await fixture('vnpay-api');
-  const env = { VNPAY_DEMO: '1', VNPAY_DEMO_SCAN_SECRET: 'a'.repeat(43) };
+  const env = { VNPAY_DEMO: '1' };
   const previous = Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));
   Object.assign(process.env,env);
   try {
@@ -681,7 +681,7 @@ test('local expiry sweeper expires due demo orders in batches, isolates faults, 
     { dueDemoRefs: paymentRepository.dueDemoRefs, resolve: paymentRepository.resolveDemo },
     () => Date.now(),
   );
-  const demoEnv = { VNPAY_DEMO: '1', DATABASE_URL: process.env.TEST_DATABASE_URL, VNPAY_DEMO_SCAN_SECRET: 'a'.repeat(43) };
+  const demoEnv = { VNPAY_DEMO: '1', DATABASE_URL: process.env.TEST_DATABASE_URL };
 
   await db.query(`ALTER TABLE order_lifecycle ADD CONSTRAINT taskfive_sweep_fail CHECK (order_id <> '${dueFault.order.id}' OR status <> 'CANCELLED')`);
   try {
@@ -724,21 +724,19 @@ test('demo availability, localhost QR payload, read-only status/attempt lookups,
   const placed = await orderRepository.place(customer.id, parseOrderInput(body([line('demo-http', 1, 'Đen', 'M')], { paymentMethod: 'VNPAY' })), { now, createPaymentRedirect: createDemoPaymentRedirect });
   const { txnRef } = placed.payment;
 
-  const keys = ['VNPAY_DEMO', 'VNPAY_DEMO_SCAN_SECRET', 'VNPAY_DEMO_PUBLIC_ORIGIN'];
+  const keys = ['VNPAY_DEMO'];
   const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   try {
     // Demo disabled -> availability false and VNPAY checkout unavailable.
     delete process.env.VNPAY_DEMO;
-    delete process.env.VNPAY_DEMO_PUBLIC_ORIGIN;
     const offBody = await vnpayAvailabilityGET().json();
     assert.equal(offBody.available, false);
     assert.equal(offBody.demo, false);
 
-    // Localhost demo mode (no VNPAY_DEMO_PUBLIC_ORIGIN) -> available in localhost mode, local QR payload builds SVG.
+    // Local demo is available and the QR payload builds an SVG.
     process.env.VNPAY_DEMO = '1';
-    process.env.VNPAY_DEMO_SCAN_SECRET = 'a'.repeat(43);
     const onBody = await vnpayAvailabilityGET().json();
-    assert.deepEqual(onBody, { available: true, demo: true, mode: 'localhost' });
+    assert.deepEqual(onBody, { available: true, demo: true });
 
     const attempt = await getDemoPayment(txnRef, customer.id);
     assert.equal(attempt?.amount, placed.order.total);

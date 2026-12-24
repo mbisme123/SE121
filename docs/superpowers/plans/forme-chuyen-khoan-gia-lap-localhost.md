@@ -1,5 +1,7 @@
 # Kế hoạch chuyển khoản giả lập trên localhost
 
+> Cập nhật: Chế độ quét QR qua LAN đã được gỡ. Demo chạy trên localhost và xác nhận thanh toán bằng nút trên màn hình.
+
 ## Kết quả cần đạt
 
 Demo chạy trên một máy với Next.js và MySQL cục bộ. Checkout hiển thị số tiền, ảnh QR minh họa, thời gian còn lại và hai nút **Xác nhận thanh toán** và **Hủy**. Mã QR do ứng dụng tạo cục bộ, chứa thông tin trình diễn và không trỏ tới tài khoản ngân hàng. QR mở trang quét qua điện thoại là chế độ LAN tùy chọn.

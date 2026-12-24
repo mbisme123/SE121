@@ -83,27 +83,19 @@ test("production cookies stay secure except on the dedicated localhost test data
       body: JSON.stringify({ email: "cookie.test@gmail.com", password }),
     }));
     assert.match(https.headers.get("set-cookie"), /;\s*Secure/i);
+
+    const privateOrigin = "http://192.168.1.20:3100";
+    const privateHttp = await login(new Request(privateOrigin + "/api/auth/login", {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: privateOrigin },
+      body: JSON.stringify({ email: "cookie.test@gmail.com", password }),
+    }));
+    assert.equal(privateHttp.status, 200);
+    assert.match(privateHttp.headers.get("set-cookie"), /;\s*Secure/i);
   } finally {
     if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previousNodeEnv;
     if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = previousDatabaseUrl;
-  }
-});
-
-test("explicit VNPay demo permits an HTTP session only on its declared private LAN origin", async () => {
-  const previous={node:process.env.NODE_ENV,database:process.env.DATABASE_URL,demo:process.env.VNPAY_DEMO,tmn:process.env.VNPAY_TMN_CODE,secret:process.env.VNPAY_HASH_SECRET,scan:process.env.VNPAY_DEMO_SCAN_SECRET,origin:process.env.VNPAY_DEMO_PUBLIC_ORIGIN};
-  Object.assign(process.env,{NODE_ENV:'production',DATABASE_URL:process.env.TEST_DATABASE_URL,VNPAY_DEMO:'1',VNPAY_TMN_CODE:'TEST1234',VNPAY_HASH_SECRET:'test-only-secret',VNPAY_DEMO_SCAN_SECRET:'a'.repeat(43),VNPAY_DEMO_PUBLIC_ORIGIN:'http://192.168.1.20:3100'});
-  try {
-    const lan=await login(new Request('http://192.168.1.20:3100/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://192.168.1.20:3100'},body:JSON.stringify({email:'cookie.test@gmail.com',password})}));
-    assert.doesNotMatch(lan.headers.get('set-cookie'),/;\s*Secure/i);
-    const other=await login(new Request('http://192.168.1.21:3100/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://192.168.1.21:3100'},body:JSON.stringify({email:'cookie.test@gmail.com',password})}));
-    assert.match(other.headers.get('set-cookie'),/;\s*Secure/i);
-    process.env.VNPAY_DEMO_PUBLIC_ORIGIN='http://8.8.8.8:3100';
-    const publicHttp=await login(new Request('http://8.8.8.8:3100/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:'http://8.8.8.8:3100'},body:JSON.stringify({email:'cookie.test@gmail.com',password})}));
-    assert.match(publicHttp.headers.get('set-cookie'),/;\s*Secure/i);
-  } finally {
-    for(const [key,value] of Object.entries(previous)){const envKey={node:'NODE_ENV',database:'DATABASE_URL',demo:'VNPAY_DEMO',tmn:'VNPAY_TMN_CODE',secret:'VNPAY_HASH_SECRET',scan:'VNPAY_DEMO_SCAN_SECRET',origin:'VNPAY_DEMO_PUBLIC_ORIGIN'}[key];if(value===undefined)delete process.env[envKey];else process.env[envKey]=value;}
   }
 });
 

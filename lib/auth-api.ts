@@ -9,7 +9,6 @@ import {
 import { SESSION_COOKIE, SESSION_SECONDS } from "./session-config.ts";
 import { authService } from "./auth-server.ts";
 import { DuplicateEmailError } from "./backend-contracts.ts";
-import { isDemoLanOrigin, isVnpayDemo } from "./vnpay-demo.ts";
 import {
   GOOGLE_STATE_COOKIE,
   buildGoogleAuthUrl,
@@ -168,9 +167,6 @@ function authenticated(user: unknown, token: string, request: Request, status = 
 function cookieOptions(request: Request, maxAge: number) {
   const requestUrl = new URL(request.url);
   const localTestHost = ["localhost", "127.0.0.1", "[::1]"].includes(requestUrl.hostname);
-  let declaredDemoOrigin = false;
-  try { declaredDemoOrigin = isVnpayDemo(process.env) && isDemoLanOrigin(process.env.VNPAY_DEMO_PUBLIC_ORIGIN) && process.env.VNPAY_DEMO_PUBLIC_ORIGIN === requestUrl.origin; }
-  catch { /* Invalid demo origin keeps Secure enabled. */ }
   let dedicatedTestDatabase = false;
   try {
     const databaseUrl = new URL(process.env.DATABASE_URL || "");
@@ -179,7 +175,7 @@ function cookieOptions(request: Request, maxAge: number) {
   } catch { /* Missing or invalid database configuration must keep Secure enabled. */ }
   return {
     httpOnly: true,
-    secure: !(requestUrl.protocol === "http:" && (localTestHost || declaredDemoOrigin) && dedicatedTestDatabase)
+    secure: !(requestUrl.protocol === "http:" && localTestHost && dedicatedTestDatabase)
       && (process.env.NODE_ENV === "production" || requestUrl.protocol === "https:"),
     sameSite: "lax" as const,
     path: "/",

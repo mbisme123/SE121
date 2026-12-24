@@ -2909,8 +2909,7 @@ dialog[open]::backdrop { opacity: 1; }
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.demo-network-address {
-  overflow-wrap: anywhere;
+.demo-payment-qr-caption {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.55;

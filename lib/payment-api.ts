@@ -1,7 +1,7 @@
 import { paymentRepository } from "./payment-repository.ts";
 import { authService } from "./auth-server.ts";
 import { cookieValue, error, noStore } from "./http.ts";
-import { isDemoLanMode, isVnpayDemo } from "./vnpay-demo.ts";
+import { isVnpayDemo } from "./vnpay-demo.ts";
 
 export async function paymentStatusGET(request: Request) {
   const user = await authService.session(cookieValue(request));
@@ -17,5 +17,5 @@ export async function paymentStatusGET(request: Request) {
 }
 export function vnpayAvailabilityGET() {
   const available = isVnpayDemo(process.env);
-  return Response.json({ available, demo: available, mode: isDemoLanMode(process.env) ? "lan" : "localhost" }, { headers: noStore() });
+  return Response.json({ available, demo: available }, { headers: noStore() });
 }

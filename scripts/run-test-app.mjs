@@ -1,49 +1,30 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { networkInterfaces } from "node:os";
-import { randomBytes } from "node:crypto";
+import { isVnpayDemo } from "../lib/vnpay-demo.ts";
 import { requireTestDatabaseUrl } from "./prepare-test-db.mjs";
-import { selectDemoLanAddress } from "../lib/vnpay-demo.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+if (process.argv.includes("--lan")) {
+  throw new Error("Tùy chọn --lan đã bị gỡ. Chạy npm run demo:vnpay để xác nhận thanh toán trên localhost.");
+}
+
 const testDatabaseUrl = requireTestDatabaseUrl();
 if (!existsSync(new URL("../.next/BUILD_ID", import.meta.url))) {
   throw new Error("Chạy npm run build trước khi mở ứng dụng test.");
 }
 
 const demo = process.argv.includes("--vnpay-demo");
-const lanMode = demo && (process.argv.includes("--lan") || process.env.VNPAY_DEMO_LAN === "1");
-if (
-  demo &&
-  (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(testDatabaseUrl).hostname) ||
-    !decodeURIComponent(new URL(testDatabaseUrl).pathname.slice(1)).endsWith("_test"))
-) {
-  throw new Error("Chế độ trình diễn chỉ chạy với cơ sở dữ liệu _test trên máy này.");
-}
-
-const lanCandidates = lanMode
-  ? Object.values(networkInterfaces())
-      .flat()
-      .filter(entry => entry?.family === "IPv4" && !entry.internal)
-      .map(entry => entry.address)
-  : [];
-const lanAddress = lanMode ? selectDemoLanAddress(lanCandidates, process.env.VNPAY_DEMO_LAN_ADDRESS) : undefined;
-if (lanMode && !lanAddress) {
-  throw new Error("Không tìm thấy địa chỉ Wi-Fi/LAN riêng hợp lệ cho chế độ --lan.");
-}
-
-const publicOrigin = lanMode && lanAddress ? `http://${lanAddress}:3100` : "";
-const scanSecret = demo ? randomBytes(32).toString("base64url") : "";
-const appHostname = lanMode && lanAddress ? lanAddress : "localhost";
+const port = process.env.PORT || "3100";
 const childEnv = {
   ...process.env,
   VNPAY_DEMO: demo ? "1" : "0",
-  VNPAY_DEMO_PUBLIC_ORIGIN: publicOrigin,
-  VNPAY_DEMO_SCAN_SECRET: scanSecret,
   DATABASE_URL: testDatabaseUrl,
   NODE_ENV: "production",
 };
+if (demo && !isVnpayDemo(childEnv)) {
+  throw new Error("Chế độ trình diễn chỉ chạy với cơ sở dữ liệu MySQL _test trên máy này.");
+}
 
 let stopSweeper = async () => {};
 if (demo) {
@@ -81,7 +62,7 @@ if (demo) {
 
 const child = spawn(
   process.execPath,
-  [fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url)), "start", "--hostname", appHostname, "--port", "3100"],
+  [fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url)), "start", "--hostname", "localhost", "--port", port],
   {
     cwd: root,
     env: childEnv,
@@ -90,19 +71,9 @@ const child = spawn(
   },
 );
 
-console.log(`Ứng dụng test: http://${appHostname}:3100\nDatabase: ${new URL(testDatabaseUrl).pathname.slice(1)}`);
+console.log(`Ứng dụng test: http://localhost:${port}\nDatabase: ${new URL(testDatabaseUrl).pathname.slice(1)}`);
 if (demo) {
-  console.log(`Chuyển khoản giả lập (${lanMode ? "LAN" : "localhost"}). Không có giao dịch tiền thật.`);
-  if (lanMode && publicOrigin) {
-    console.log(`Điện thoại cùng Wi-Fi: ${publicOrigin}`);
-    if (lanCandidates.filter(address => address !== lanAddress).length) {
-      console.log(
-        `Các địa chỉ mạng khác: ${lanCandidates.filter(address => address !== lanAddress).join(", ")}. Đặt VNPAY_DEMO_LAN_ADDRESS để chọn địa chỉ khác.`,
-      );
-    }
-  } else {
-    console.log("Mặc định chạy trên localhost. Thêm -- --lan để bật quét QR qua điện thoại cùng Wi-Fi.");
-  }
+  console.log("Chuyển khoản giả lập (localhost). Bấm Xác nhận thanh toán trên màn hình demo.");
 }
 
 let shuttingDown = false;

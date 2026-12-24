@@ -8,12 +8,10 @@ import { settleBrowserPaymentCart } from '../lib/cart-recovery';
 import type { DemoPaymentAction, PaymentStatusView } from '../lib/payment';
 
 type QrData = {
-  mode: 'localhost' | 'lan';
   orderId: string;
   txnRef: string;
   amount: number;
   qrDataUrl: string;
-  scanUrl?: string;
   expiresAt: number;
   serverTime: number;
 };
@@ -203,7 +201,7 @@ export function VnpayDemo({ txnRef }: { txnRef: string }) {
     return () => window.clearInterval(interval);
   }, [status, submitAction]);
 
-  // Background status poll while PENDING (picks up LAN phone confirmation/cancel or server sweep).
+  // Refresh pending status after another tab updates the payment or the server expires it.
   useEffect(() => {
     if (!status || status.paymentStatus !== 'PENDING') return;
     let timer = 0;
@@ -398,14 +396,7 @@ export function VnpayDemo({ txnRef }: { txnRef: string }) {
             {qr ? (
               <div className="demo-payment-qr-box">
                 <img className="demo-payment-qr" src={qr.qrDataUrl} alt="Mã QR chuyển khoản" />
-                {qr.mode === 'lan' && qr.scanUrl ? (
-                  <>
-                    <p className="demo-network-address">Dùng camera điện thoại cùng Wi-Fi để quét mã. Giữ cửa sổ này mở.</p>
-                    <p className="demo-network-address">Địa chỉ: {new URL(qr.scanUrl).origin}</p>
-                  </>
-                ) : (
-                  <p className="demo-network-address">Mã QR demo cục bộ (mã tham chiếu {status.txnRef.slice(0, 12).toUpperCase()} · {money(status.amount)}).</p>
-                )}
+                <p className="demo-payment-qr-caption">Mã QR demo cục bộ (mã tham chiếu {status.txnRef.slice(0, 12).toUpperCase()} · {money(status.amount)}).</p>
               </div>
             ) : !errorMessage && <p role="status" className="payment-loading">Đang tạo mã QR…</p>}
 
