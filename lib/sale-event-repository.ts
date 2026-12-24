@@ -4,12 +4,13 @@ import type { ActiveSaleEventPrice, CatalogReader, CatalogSourceSnapshot, SaleEv
 import { catalogReader as inventoryCatalogReader } from "./inventory-repository.ts";
 import {
   calculateSalePrice,
-  EventOverlapError,
+  pickWinningSalePrices,
   SaleEventProductNotFoundError,
   saleEventStatus,
   type AdminSaleEvent,
   type AdminSaleEventProduct,
   type SaleEventInput,
+  type SaleEventOverlapWarning,
 } from "./sale-events.ts";
 
 type Database = Pool | PoolConnection;
@@ -91,17 +92,44 @@ async function lockProducts(db: PoolConnection, input: SaleEventInput): Promise<
   return productIds;
 }
 
-async function assertNoOverlap(db: PoolConnection, eventId: string, input: SaleEventInput, productIds: string[]) {
-  if (!input.enabled) return;
-  const overlaps: string[] = [];
-  for (const productId of productIds) {
-    const [rows] = await db.execute<RowDataPacket[]>(`SELECT e.id FROM sale_events e
-      JOIN sale_event_products p ON p.event_id = e.id
-      WHERE p.product_id = ? AND e.id <> ? AND e.enabled = 1
-      AND e.starts_at < ? AND ? < e.ends_at FOR UPDATE`, [productId, eventId, input.endsAt, input.startsAt]);
-    if (rows[0]) overlaps.push(productId);
+type OverlapRow = RowDataPacket & {
+  productId: string;
+  productName: string;
+  eventId: string;
+  title: string;
+  discountPercent: number;
+  startsAt: string;
+  endsAt: string;
+};
+
+async function findOverlaps(db: PoolConnection, eventId: string, input: SaleEventInput, productIds: string[]): Promise<SaleEventOverlapWarning[]> {
+  if (!input.enabled || productIds.length === 0) return [];
+  const placeholders = productIds.map(() => "?").join(", ");
+  const [rows] = await db.execute<OverlapRow[]>(`SELECT p.product_id AS productId, i.name AS productName,
+    e.id AS eventId, e.title, p.discount_percent AS discountPercent, e.starts_at AS startsAt, e.ends_at AS endsAt
+    FROM sale_events e
+    JOIN sale_event_products p ON p.event_id = e.id
+    JOIN inventory i ON i.id = p.product_id
+    WHERE p.product_id IN (${placeholders}) AND e.id <> ? AND e.enabled = 1
+      AND e.starts_at < ? AND ? < e.ends_at
+    ORDER BY p.product_id ASC, p.discount_percent DESC, e.starts_at DESC, e.id DESC`,
+    [...productIds, eventId, input.endsAt, input.startsAt]);
+  const grouped = new Map<string, SaleEventOverlapWarning>();
+  for (const row of rows) {
+    let warning = grouped.get(row.productId);
+    if (!warning) {
+      warning = { productId: row.productId, productName: row.productName, events: [] };
+      grouped.set(row.productId, warning);
+    }
+    warning.events.push({
+      eventId: row.eventId,
+      title: row.title,
+      discountPercent: row.discountPercent,
+      startsAt: safeInteger(row.startsAt),
+      endsAt: safeInteger(row.endsAt),
+    });
   }
-  if (overlaps.length) throw new EventOverlapError(overlaps);
+  return [...grouped.values()];
 }
 
 async function replaceProducts(db: PoolConnection, eventId: string, input: SaleEventInput) {
@@ -142,9 +170,17 @@ export const saleEventCatalogReader: CatalogReader = {
   publicBanner(id, now) {
     return withTransaction(async db => {
       const snapshot = await readCatalogSnapshot(db, now);
+      const winners = pickWinningSalePrices(snapshot.activePrices);
       const prices = new Map(snapshot.items.map(item => [item.id, item.price]));
-      const isPublic = snapshot.activePrices.some(active => active.eventId === id && prices.has(active.productId)
-        && calculateSalePrice(prices.get(active.productId)!, active.discountPercent) < prices.get(active.productId)!);
+      let isPublic = false;
+      for (const [productId, winner] of winners) {
+        if (winner.eventId !== id) continue;
+        const basePrice = prices.get(productId);
+        if (basePrice !== undefined && calculateSalePrice(basePrice, winner.discountPercent) < basePrice) {
+          isPublic = true;
+          break;
+        }
+      }
       if (!isPublic) return undefined;
       const [rows] = await db.execute<(RowDataPacket & { banner: Buffer })[]>("SELECT banner FROM sale_events WHERE id = ?", [id]);
       return rows[0]?.banner;
@@ -170,11 +206,11 @@ export const saleEventRepository: SaleEventRepository = {
   create(id, input, banner, createdAt, now) {
     return withTransaction(async db => {
       const productIds = await lockProducts(db, input);
-      await assertNoOverlap(db, id, input, productIds);
+      const warnings = await findOverlaps(db, id, input, productIds);
       await db.execute(`INSERT INTO sale_events (id,title,description,starts_at,ends_at,enabled,banner,created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [id, input.title, input.description, input.startsAt, input.endsAt, input.enabled, Buffer.from(banner), createdAt]);
       await replaceProducts(db, id, input);
-      return (await readEvent(db, id, now))!;
+      return { event: (await readEvent(db, id, now))!, warnings };
     });
   },
   replace(id, input, banner, now) {
@@ -182,7 +218,7 @@ export const saleEventRepository: SaleEventRepository = {
       const productIds = await lockProducts(db, input);
       const [existing] = await db.execute<RowDataPacket[]>("SELECT id FROM sale_events WHERE id = ? FOR UPDATE", [id]);
       if (!existing[0]) return null;
-      await assertNoOverlap(db, id, input, productIds);
+      const warnings = await findOverlaps(db, id, input, productIds);
       if (banner === undefined) {
         await db.execute(`UPDATE sale_events SET title=?,description=?,starts_at=?,ends_at=?,enabled=? WHERE id=?`,
           [input.title, input.description, input.startsAt, input.endsAt, input.enabled, id]);
@@ -191,7 +227,8 @@ export const saleEventRepository: SaleEventRepository = {
           [input.title, input.description, input.startsAt, input.endsAt, input.enabled, Buffer.from(banner), id]);
       }
       await replaceProducts(db, id, input);
-      return readEvent(db, id, now);
+      const event = await readEvent(db, id, now);
+      return event ? { event, warnings } : null;
     });
   },
   async remove(id) {

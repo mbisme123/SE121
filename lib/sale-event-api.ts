@@ -3,7 +3,6 @@ import { authService } from "./auth-server.ts";
 import { saleEventService } from "./sale-event-backend.ts";
 import { cookieValue, sameOrigin } from "./http.ts";
 import {
-  EventOverlapError,
   InvalidSaleEventBannerError,
   SaleEventNotFoundError,
   SaleEventProductNotFoundError,
@@ -76,7 +75,6 @@ async function readMultipart(request: Request, mode: "create" | "replace"): Prom
 }
 
 function mappedFailure(cause: unknown) {
-  if (cause instanceof EventOverlapError) return failure("EVENT_OVERLAP", "Sản phẩm đã thuộc Event bật có lịch giao nhau.", 409, { productIds: cause.productIds });
   if (cause instanceof SaleEventNotFoundError) return failure("NOT_FOUND", "Event không tồn tại.", 404);
   if (cause instanceof SaleEventProductNotFoundError) return failure("VALIDATION_ERROR", "Sản phẩm Event không còn tồn tại.", 422);
   if (cause instanceof InvalidSaleEventBannerError) return failure("VALIDATION_ERROR", "Banner phải là ảnh JPEG, PNG hoặc WebP hợp lệ tối đa 5 MB.", 422);
@@ -104,7 +102,7 @@ export async function createSaleEvent(request: Request) {
   const submission = await readMultipart(request, "create");
   if (!submission?.banner) return failure("VALIDATION_ERROR", "Thông tin Event hoặc banner không hợp lệ.", 422);
   try {
-    return success({ event: await saleEventService.create(submission.input, submission.banner) }, 201);
+    return success(await saleEventService.create(submission.input, submission.banner), 201);
   } catch (cause) {
     return mappedFailure(cause);
   }
@@ -119,7 +117,7 @@ export async function replaceSaleEvent(request: Request, context: EventContext) 
   if (!submission) return failure("VALIDATION_ERROR", "Thông tin Event hoặc banner không hợp lệ.", 422);
   const { id } = await context.params;
   try {
-    return success({ event: await saleEventService.replace(id, submission.input, submission.banner) });
+    return success(await saleEventService.replace(id, submission.input, submission.banner));
   } catch (cause) {
     return mappedFailure(cause);
   }

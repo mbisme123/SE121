@@ -9,6 +9,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 const { getPool, runMigrations } = await import("../../lib/database.ts");
 const { saleEventRepository, saleEventCatalogReader } = await import("../../lib/sale-event-repository.ts");
 const { createCatalogService } = await import("../../lib/catalog-service.ts");
+const { filterCatalogProducts, defaultCatalogFilters } = await import("../../lib/catalog.ts");
 const { catalogGET, publicSaleEventBanner, publicSaleEventBannerGET } = await import("../../lib/store-catalog.ts");
 
 const db = getPool();
@@ -133,6 +134,106 @@ test("sale event catalog hides an enabled event after its final product cascades
   assert.equal(await publicSaleEventBanner(event("b"), 1500), undefined);
   const [rows] = await db.execute("SELECT enabled FROM sale_events WHERE id = ?", [event("b")]);
   assert.equal(rows[0].enabled, 1);
+});
+
+test("overlapping events apply highest discount, tie-break by startsAt DESC then id DESC, hide eclipsed banners, and fallback on end/disable/delete", async () => {
+  const shared = product("shared");
+  const tieProduct = product("tie");
+  const extraProduct = product("extra");
+  await insertProduct(shared, 200000);
+  await insertProduct(tieProduct, 200000);
+  await insertProduct(extraProduct, 300000);
+
+  // User example: 200k shirt; Event A 20% [8000, 18000), Event B 30% [10000, 12000) -> 160k / 140k / 160k / 200k
+  const evtA = event("ov_a");
+  const evtB = event("ov_b");
+  await saleEventRepository.create(evtA, input(shared, 20, 8000, 18000, { title: "Event A 20%" }), new Uint8Array([21]), 100, 8000);
+  await saleEventRepository.create(evtB, input(shared, 30, 10000, 12000, { title: "Event B 30%" }), new Uint8Array([22]), 101, 8000);
+
+  // Before 8000 -> original 200k
+  let data = await catalogAt(7999);
+  assert.equal(data.products.find(p => p.id === shared).price, 200000);
+  assert.equal(data.products.find(p => p.id === shared).saleEvent, undefined);
+
+  // [8000, 10000): Event A wins -> 160k, banner A visible, banner B hidden
+  data = await catalogAt(8000);
+  assert.equal(data.nextChangeAt, 10000);
+  let item = data.products.find(p => p.id === shared);
+  assert.deepEqual([item.price, item.original, item.saleEvent.id, item.saleEvent.discountPercent], [160000, 200000, evtA, 20]);
+  assert.equal(data.events.some(e => e.id === evtA), true);
+  assert.equal(data.events.some(e => e.id === evtB), false);
+  assert.deepEqual(Buffer.from(await publicSaleEventBanner(evtA, 8000)), Buffer.from([21]));
+  assert.equal(await publicSaleEventBanner(evtB, 8000), undefined);
+
+  // [10000, 12000): Event B wins (30% > 20%) -> 140k; product only in Event B filter; Event A banner HIDDEN because it wins 0 products!
+  data = await catalogAt(10000);
+  assert.equal(data.nextChangeAt, 12000);
+  item = data.products.find(p => p.id === shared);
+  assert.deepEqual([item.price, item.original, item.saleEvent.id, item.saleEvent.discountPercent], [140000, 200000, evtB, 30]);
+  assert.deepEqual(filterCatalogProducts(data.products, { ...defaultCatalogFilters, sale: true, eventId: evtB }).map(p => p.id), [shared]);
+  assert.deepEqual(filterCatalogProducts(data.products, { ...defaultCatalogFilters, sale: true, eventId: evtA }).map(p => p.id), []);
+  assert.equal(data.events.some(e => e.id === evtB), true);
+  assert.equal(data.events.some(e => e.id === evtA), false);
+  assert.deepEqual(Buffer.from(await publicSaleEventBanner(evtB, 10000)), Buffer.from([22]));
+  assert.equal(await publicSaleEventBanner(evtA, 10000), undefined);
+
+  // [12000, 18000): Event B ends -> automatically reverts to Event A 160k and Event A banner reappears!
+  data = await catalogAt(12000);
+  assert.equal(data.nextChangeAt, 18000);
+  item = data.products.find(p => p.id === shared);
+  assert.deepEqual([item.price, item.original, item.saleEvent.id, item.saleEvent.discountPercent], [160000, 200000, evtA, 20]);
+  assert.equal(data.events.some(e => e.id === evtA), true);
+  assert.equal(data.events.some(e => e.id === evtB), false);
+  assert.deepEqual(Buffer.from(await publicSaleEventBanner(evtA, 12000)), Buffer.from([21]));
+
+  // At 18000: Event A ends -> reverts to original 200k
+  data = await catalogAt(18000);
+  item = data.products.find(p => p.id === shared);
+  assert.equal(item.price, 200000);
+  assert.equal(item.saleEvent, undefined);
+  assert.equal(await publicSaleEventBanner(evtA, 18000), undefined);
+
+  // Disable winning Event B during [10000, 12000) -> falls back to Event A 160k & restores Event A banner
+  await saleEventRepository.replace(evtB, input(shared, 30, 10000, 12000, { title: "Event B 30%", enabled: false }), undefined, 10500);
+  data = await catalogAt(10500);
+  item = data.products.find(p => p.id === shared);
+  assert.deepEqual([item.price, item.saleEvent.id], [160000, evtA]);
+  assert.equal(data.events.some(e => e.id === evtA), true);
+  assert.equal(data.events.some(e => e.id === evtB), false);
+
+  // Re-enable B, then delete B -> falls back to Event A 160k; delete A -> falls back to original 200k
+  await saleEventRepository.replace(evtB, input(shared, 30, 10000, 12000, { title: "Event B 30%", enabled: true }), undefined, 10600);
+  assert.equal((await catalogAt(10600)).products.find(p => p.id === shared).saleEvent.id, evtB);
+  await saleEventRepository.remove(evtB);
+  assert.equal((await catalogAt(10600)).products.find(p => p.id === shared).saleEvent.id, evtA);
+  await saleEventRepository.remove(evtA);
+  assert.equal((await catalogAt(10600)).products.find(p => p.id === shared).price, 200000);
+
+  // Tie-breakers: equal discount -> later startsAt wins; equal discount & startsAt -> larger id wins
+  const tieEarly = event("tie_01");
+  const tieLateA = event("tie_02_a");
+  const tieLateZ = event("tie_02_z");
+  await saleEventRepository.create(tieEarly, input(tieProduct, 25, 20000, 30000, { title: "Tie Early" }), new Uint8Array([31]), 200, 20000);
+  await saleEventRepository.create(tieLateA, input(tieProduct, 25, 22000, 28000, { title: "Tie Late A" }), new Uint8Array([32]), 201, 20000);
+  await saleEventRepository.create(tieLateZ, input(tieProduct, 25, 22000, 28000, { title: "Tie Late Z" }), new Uint8Array([33]), 202, 20000);
+  assert.equal((await catalogAt(21000)).products.find(p => p.id === tieProduct).saleEvent.id, tieEarly);
+  assert.equal((await catalogAt(23000)).products.find(p => p.id === tieProduct).saleEvent.id, tieLateZ);
+  await saleEventRepository.remove(tieLateZ);
+  assert.equal((await catalogAt(23000)).products.find(p => p.id === tieProduct).saleEvent.id, tieLateA);
+
+  // When Event A also has another exclusive product, BOTH banners A and B stay visible while shared product belongs only to B
+  const evtMultiA = event("multi_a");
+  const evtMultiB = event("multi_b");
+  await saleEventRepository.create(evtMultiA, {
+    title: "Multi A 20%", description: null, startsAt: 40000, endsAt: 50000, enabled: true,
+    products: [{ productId: extraProduct, discountPercent: 20 }, { productId: shared, discountPercent: 20 }],
+  }, new Uint8Array([41]), 300, 40000);
+  await saleEventRepository.create(evtMultiB, input(shared, 30, 41000, 49000, { title: "Multi B 30%" }), new Uint8Array([42]), 301, 40000);
+  data = await catalogAt(42000);
+  assert.equal(data.events.some(e => e.id === evtMultiA), true);
+  assert.equal(data.events.some(e => e.id === evtMultiB), true);
+  assert.deepEqual(filterCatalogProducts(data.products, { ...defaultCatalogFilters, sale: true, eventId: evtMultiA }).map(p => p.id), [extraProduct]);
+  assert.deepEqual(filterCatalogProducts(data.products, { ...defaultCatalogFilters, sale: true, eventId: evtMultiB }).map(p => p.id), [shared]);
 });
 
 test("sale event catalog keeps data.products compatible when no events exist", async () => {

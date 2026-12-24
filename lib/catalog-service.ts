@@ -1,14 +1,14 @@
 import type { CatalogReader } from "./backend-contracts.ts";
 import type { CatalogEvent, CatalogPayload, Product } from "./catalog.ts";
 import { inventorySizes } from "./inventory.ts";
-import { calculateSalePrice } from "./sale-events.ts";
+import { calculateSalePrice, pickWinningSalePrices } from "./sale-events.ts";
 
 export function createCatalogService(repository: CatalogReader, clock: () => number = Date.now) {
   return {
     async getCatalog(): Promise<CatalogPayload> {
       const now = clock();
       const source = await repository.snapshot(now);
-      const prices = new Map(source.activePrices.map(price => [price.productId, price]));
+      const prices = pickWinningSalePrices(source.activePrices);
       const publicEventIds = new Set<string>();
       const products = source.items.map((item): Product => {
         const variants = item.colors;

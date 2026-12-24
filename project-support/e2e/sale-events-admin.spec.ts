@@ -116,3 +116,52 @@ test("biểu mẫu chặn Event bật rỗng, Escape đóng và trả focus ở 
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", width);
   }
 });
+
+test("ADMIN lưu được Event trùng lịch cùng sản phẩm và thấy cảnh báo không chặn lưu", async ({ page }) => {
+  await login(page, admin);
+  const inventory = await (await page.request.get(`${baseUrl}/api/admin/inventory?page=1`)).json();
+  const product = inventory.data.items[0];
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  const titleA = `Overlap Admin A ${Date.now()}`;
+  const titleB = `Overlap Admin B ${Date.now()}`;
+  const startsAt = Date.parse("2027-03-10T08:00:00+07:00");
+  const endsAt = Date.parse("2027-03-10T18:00:00+07:00");
+
+  const createdA = await page.request.post(`${baseUrl}/api/admin/events`, {
+    headers: { Origin: baseUrl },
+    multipart: {
+      data: JSON.stringify({ title: titleA, description: null, startsAt, endsAt, enabled: true, products: [{ productId: product.id, discountPercent: 20 }] }),
+      banner: { name: "banner.png", mimeType: "image/png", buffer: png },
+    },
+  });
+  expect(createdA.status()).toBe(201);
+  const eventA = (await createdA.json()).data.event;
+  let eventBId = "";
+
+  try {
+    await page.goto(`${baseUrl}/admin/events`);
+    await page.getByRole("button", { name: "Tạo Event" }).click();
+    const dialog = page.getByRole("dialog", { name: "Tạo Event giảm giá" });
+    await dialog.getByLabel("Tên Event").fill(titleB);
+    await dialog.getByLabel("Bắt đầu").fill("2027-03-10T10:00");
+    await dialog.getByLabel("Kết thúc").fill("2027-03-10T12:00");
+    await dialog.getByLabel("Banner Event").setInputFiles({ name: "banner.png", mimeType: "image/png", buffer: png });
+    await dialog.getByLabel("Tìm sản phẩm").fill(product.name);
+    await dialog.getByRole("button", { name: "Tìm sản phẩm" }).click();
+    await dialog.getByRole("button", { name: `Thêm ${product.name}` }).click();
+    await dialog.getByLabel(`Giảm giá cho ${product.name} (%)`).fill("30");
+    await dialog.getByRole("button", { name: "Lưu Event" }).click();
+
+    await expect(page.locator(".admin-create-success")).toContainText(`Đã tạo ${titleB}`);
+    await expect(page.locator(".event-overlap-warning")).toContainText(product.name);
+    await expect(page.locator(".event-overlap-warning")).toContainText(titleA);
+
+    const list = await (await page.request.get(`${baseUrl}/api/admin/events?page=1`)).json();
+    eventBId = list.data.events.find((entry: { title: string; id: string }) => entry.title === titleB)?.id ?? "";
+    expect(eventBId).toBeTruthy();
+  } finally {
+    await login(page, admin);
+    if (eventBId) await page.request.delete(`${baseUrl}/api/admin/events/${eventBId}`, { headers: { Origin: baseUrl } });
+    await page.request.delete(`${baseUrl}/api/admin/events/${eventA.id}`, { headers: { Origin: baseUrl } });
+  }
+});

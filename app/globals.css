@@ -1482,6 +1482,7 @@ footer {
 .event-page button:disabled { opacity: .5; cursor: default; }
 .event-page .admin-page-heading > div > p { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .event-load-error { margin-bottom: 18px; padding: 14px 18px; border: 1px solid #dcb7b1; background: #fff8f7; }
+.event-overlap-warning { margin-bottom: 18px; padding: 14px 16px; border: 1px solid #d4a648; background: #fff9e8; color: #5c4209; font-size: 12px; line-height: 1.6; }
 .event-load-error p { margin: 0 0 10px; }
 .event-load-error button { padding: 8px 14px; border: 1px solid var(--line); background: white; }
 .event-empty { padding: 64px 16px; text-align: center; }

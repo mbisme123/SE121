@@ -48,7 +48,7 @@ export const orderRepository: OrderRepository = {
         const [rows] = await db.execute<DiscountRow[]>(`SELECT p.discount_percent AS discountPercent
           FROM sale_event_products p JOIN sale_events e ON e.id = p.event_id
           WHERE p.product_id = ? AND e.enabled = 1 AND e.starts_at <= ? AND ? < e.ends_at
-          ORDER BY e.starts_at DESC, e.id DESC LIMIT 1 FOR UPDATE`, [productId, now, now]);
+          ORDER BY p.discount_percent DESC, e.starts_at DESC, e.id DESC LIMIT 1 FOR UPDATE`, [productId, now, now]);
         if (rows[0]) discounts.set(productId, rows[0].discountPercent);
       }
       const lines = [];

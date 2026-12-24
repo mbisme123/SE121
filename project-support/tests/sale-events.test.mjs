@@ -8,12 +8,14 @@ if (!new URL(process.env.TEST_DATABASE_URL).pathname.endsWith("_test")) throw ne
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 
 const {
-  EventOverlapError,
   InvalidSaleEventBannerError,
   SaleEventNotFoundError,
   SaleEventProductNotFoundError,
   calculateSalePrice,
+  compareSaleEventPriority,
+  formatOverlapWarningMessage,
   parseSaleEventInput,
+  pickWinningSalePrices,
   saleEventStatus,
 } = await import("../../lib/sale-events.ts");
 const { createSaleEventService } = await import("../../lib/sale-event-service.ts");
@@ -133,12 +135,44 @@ test("sale event domain rounds whole-dong sale prices without floating point dri
   assert.throws(() => calculateSalePrice(100, 100), RangeError);
 });
 
+test("sale event priority picks highest discount, then later startsAt, then larger eventId", () => {
+  const candidates = [
+    { productId: "p1", eventId: "evt_a", discountPercent: 20, startsAt: 1000 },
+    { productId: "p1", eventId: "evt_b", discountPercent: 30, startsAt: 500 },
+    { productId: "p2", eventId: "evt_early", discountPercent: 25, startsAt: 1000 },
+    { productId: "p2", eventId: "evt_late", discountPercent: 25, startsAt: 2000 },
+    { productId: "p3", eventId: "evt_01", discountPercent: 25, startsAt: 2000 },
+    { productId: "p3", eventId: "evt_02", discountPercent: 25, startsAt: 2000 },
+  ];
+  assert.ok(compareSaleEventPriority(candidates[1], candidates[0]) < 0);
+  assert.ok(compareSaleEventPriority(candidates[3], candidates[2]) < 0);
+  assert.ok(compareSaleEventPriority(candidates[5], candidates[4]) < 0);
+
+  const winners = pickWinningSalePrices(candidates);
+  assert.equal(winners.get("p1")?.eventId, "evt_b");
+  assert.equal(winners.get("p2")?.eventId, "evt_late");
+  assert.equal(winners.get("p3")?.eventId, "evt_02");
+
+  const warningText = formatOverlapWarningMessage([{
+    productId: "p1",
+    productName: "Áo Linen",
+    events: [
+      { eventId: "evt_a", title: "Event A", discountPercent: 20, startsAt: 1000, endsAt: 2000 },
+      { eventId: "evt_b", title: "Event B", discountPercent: 30, startsAt: 1200, endsAt: 1800 },
+    ],
+  }]);
+  assert.ok(warningText.includes("Áo Linen"));
+  assert.ok(warningText.includes("Event A"));
+  assert.ok(warningText.includes("Event B"));
+  assert.equal(formatOverlapWarningMessage([]), "");
+});
+
 test("sale event service injects one clock value, encodes banners, and reports missing events", async () => {
   const calls = [];
   let clocks = 0;
   const repository = {
     async list(page, now) { calls.push(["list", page, now]); return { events: [], total: 0, page, totalPages: 1, serverTime: now }; },
-    async create(id, input, banner, createdAt, now) { calls.push(["create", id, input, [...banner], createdAt, now]); return { id }; },
+    async create(id, input, banner, createdAt, now) { calls.push(["create", id, input, [...banner], createdAt, now]); return { event: { id }, warnings: [] }; },
     async replace() { return null; },
     async remove() { return false; },
     async banner() { return undefined; },
@@ -150,7 +184,7 @@ test("sale event service injects one clock value, encodes banners, and reports m
     clock: () => 1000 + ++clocks,
   });
   assert.equal((await service.list(2)).serverTime, 1001);
-  assert.equal((await service.create(baseInput("product"), new File(["banner"], "banner.png", { type: "image/png" }))).id, "event-id");
+  assert.equal((await service.create(baseInput("product"), new File(["banner"], "banner.png", { type: "image/png" }))).event.id, "event-id");
   assert.deepEqual(calls[1].slice(0, 2), ["create", "event-id"]);
   assert.equal(calls[1][4], calls[1][5]);
   await assert.rejects(service.replace("missing", baseInput("product")), SaleEventNotFoundError);
@@ -167,23 +201,37 @@ test("sale event banner encoding reuses image validation with a configurable bou
   assert.deepEqual([metadata.width, metadata.height, metadata.format], [20, 10, "webp"]);
 });
 
-test("sale event repository allows adjacent schedules and rejects stable overlap IDs", async () => {
+test("sale event repository allows overlapping enabled schedules and returns non-blocking overlap warnings", async () => {
   const now = 1_700_000_000_000;
-  await saleEventRepository.create(`${prefix}_first`, baseInput(ids.overlap), new Uint8Array([1]), now, now);
-  await saleEventRepository.create(`${prefix}_adjacent_ok`, baseInput(ids.overlap, {
+  const first = await saleEventRepository.create(`${prefix}_first`, baseInput(ids.overlap, { title: "Event Gốc" }), new Uint8Array([1]), now, now);
+  assert.deepEqual(first.warnings, []);
+
+  const adjacent = await saleEventRepository.create(`${prefix}_adjacent_ok`, baseInput(ids.overlap, {
+    title: "Event Liền Kề",
     startsAt: 1_800_086_400_000, endsAt: 1_800_172_800_000,
   }), new Uint8Array([2]), now + 1, now);
-  await assert.rejects(
-    saleEventRepository.create(`${prefix}_overlap_bad`, baseInput(ids.overlap, {
-      startsAt: 1_800_000_000_001, endsAt: 1_800_086_399_999,
-    }), new Uint8Array([3]), now + 2, now),
-    error => error instanceof EventOverlapError && assert.deepEqual(error.productIds, [ids.overlap]) === undefined,
-  );
-  await saleEventRepository.create(`${prefix}_disabled`, baseInput(ids.overlap, { enabled: false }), new Uint8Array([4]), now + 3, now);
-  await assert.rejects(
-    saleEventRepository.replace(`${prefix}_disabled`, baseInput(ids.overlap), undefined, now),
-    error => error instanceof EventOverlapError && assert.deepEqual(error.productIds, [ids.overlap]) === undefined,
-  );
+  assert.deepEqual(adjacent.warnings, []);
+
+  const overlapping = await saleEventRepository.create(`${prefix}_overlap_ok`, baseInput(ids.overlap, {
+    title: "Event Trùng Lịch",
+    startsAt: 1_800_000_000_001, endsAt: 1_800_086_399_999,
+    products: [{ productId: ids.overlap, discountPercent: 35 }],
+  }), new Uint8Array([3]), now + 2, now);
+  assert.equal(overlapping.event.id, `${prefix}_overlap_ok`);
+  assert.equal(overlapping.warnings.length, 1);
+  assert.equal(overlapping.warnings[0].productId, ids.overlap);
+  assert.equal(overlapping.warnings[0].productName, `Sản phẩm ${ids.overlap}`);
+  assert.deepEqual(overlapping.warnings[0].events.map(e => [e.eventId, e.title, e.discountPercent]), [
+    [`${prefix}_first`, "Event Gốc", 25],
+  ]);
+
+  const disabled = await saleEventRepository.create(`${prefix}_disabled`, baseInput(ids.overlap, { title: "Event Đang Tắt", enabled: false }), new Uint8Array([4]), now + 3, now);
+  assert.deepEqual(disabled.warnings, []);
+
+  const reenabled = await saleEventRepository.replace(`${prefix}_disabled`, baseInput(ids.overlap, { title: "Event Bật Lại", enabled: true }), undefined, now);
+  assert.equal(reenabled.event.enabled, true);
+  assert.equal(reenabled.warnings.length, 1);
+  assert.deepEqual(reenabled.warnings[0].events.map(e => e.eventId), [`${prefix}_overlap_ok`, `${prefix}_first`]);
 });
 
 test("sale event repository rejects missing products and rolls back failed child writes", async () => {
@@ -213,18 +261,17 @@ test("sale event repository preserves an enabled empty event after inventory cas
   assert.deepEqual(event.products, []);
 });
 
-test("sale event concurrency serializes competing enabled schedules for one product", async () => {
+test("sale event concurrency allows competing enabled schedules for one product without deadlock", async () => {
   const now = 1_700_000_000_000;
   const results = await Promise.allSettled([
-    saleEventRepository.create(`${prefix}_race_a`, baseInput(ids.adjacent), new Uint8Array([1]), now, now),
-    saleEventRepository.create(`${prefix}_race_b`, baseInput(ids.adjacent), new Uint8Array([2]), now + 1, now),
+    saleEventRepository.create(`${prefix}_race_a`, baseInput(ids.adjacent, { title: "Race A" }), new Uint8Array([1]), now, now),
+    saleEventRepository.create(`${prefix}_race_b`, baseInput(ids.adjacent, { title: "Race B" }), new Uint8Array([2]), now + 1, now),
   ]);
-  assert.deepEqual(results.map(result => result.status).sort(), ["fulfilled", "rejected"]);
-  const failure = results.find(result => result.status === "rejected").reason;
-  assert.ok(failure instanceof EventOverlapError);
-  assert.deepEqual(failure.productIds, [ids.adjacent]);
+  assert.deepEqual(results.map(result => result.status), ["fulfilled", "fulfilled"]);
   const [rows] = await db.execute("SELECT id FROM sale_events WHERE id IN (?, ?)", [`${prefix}_race_a`, `${prefix}_race_b`]);
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, 2);
+  const warningsCount = results.reduce((sum, result) => sum + result.value.warnings.length, 0);
+  assert.equal(warningsCount, 1);
 });
 
 test("sale event admin API authorizes before parsing and enforces same-origin writes", async () => {
@@ -293,15 +340,23 @@ test("sale event admin API creates, lists, replaces, previews and deletes events
   assert.equal((await adminSaleEventBanner(eventRequest("GET", `/${event.id}/banner`), eventContext(event.id))).status, 404);
 });
 
-test("sale event admin API returns stable overlap details and generic storage failures", async () => {
-  const first = baseInput(ids.rollback, { title: `${prefix} overlap first`, startsAt: 2_000_000_000_000, endsAt: 2_000_000_100_000 });
-  const second = baseInput(ids.rollback, { title: `${prefix} overlap second`, startsAt: 2_000_000_050_000, endsAt: 2_000_000_200_000 });
-  assert.equal((await createSaleEvent(eventRequest("POST", "", first))).status, 201);
+test("sale event admin API saves overlapping events with warnings and returns generic storage failures", async () => {
+  const first = baseInput(ids.rollback, { title: `${prefix} overlap first`, startsAt: 2_000_000_000_000, endsAt: 2_000_000_100_000, products: [{ productId: ids.rollback, discountPercent: 20 }] });
+  const second = baseInput(ids.rollback, { title: `${prefix} overlap second`, startsAt: 2_000_000_050_000, endsAt: 2_000_000_200_000, products: [{ productId: ids.rollback, discountPercent: 30 }] });
+  const firstRes = await createSaleEvent(eventRequest("POST", "", first));
+  assert.equal(firstRes.status, 201);
+  const firstBody = await firstRes.json();
+  assert.deepEqual(firstBody.data.warnings, []);
+
   let response = await createSaleEvent(eventRequest("POST", "", second));
-  assert.equal(response.status, 409);
-  assert.deepEqual((await response.json()).error, {
-    code: "EVENT_OVERLAP", message: "Sản phẩm đã thuộc Event bật có lịch giao nhau.", details: { productIds: [ids.rollback] },
-  });
+  assert.equal(response.status, 201);
+  const secondBody = await response.json();
+  assert.equal(secondBody.data.event.title, `${prefix} overlap second`);
+  assert.equal(secondBody.data.warnings.length, 1);
+  assert.equal(secondBody.data.warnings[0].productId, ids.rollback);
+  assert.equal(secondBody.data.warnings[0].productName, `Sản phẩm ${ids.rollback}`);
+  assert.equal(secondBody.data.warnings[0].events[0].eventId, firstBody.data.event.id);
+  assert.equal(secondBody.data.warnings[0].events[0].title, `${prefix} overlap first`);
 
   const constraint = `${prefix}_api_failure`;
   await db.query(`ALTER TABLE sale_events ADD CONSTRAINT ${constraint} CHECK (title <> '${prefix} API failure')`);

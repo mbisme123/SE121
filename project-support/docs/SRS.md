@@ -253,7 +253,7 @@ Các yêu cầu dưới đây thuộc phần mở rộng Event đã triển khai
 
 **FR-EVT-04 Lịch và trạng thái.** Trạng thái suy ra từ enabled, startsAt, endsAt và giờ máy chủ: tắt khi enabled=false; sắp diễn ra khi bật và now < startsAt; đang diễn ra khi bật và startsAt <= now < endsAt; kết thúc khi bật và now >= endsAt. Không lưu cột trạng thái tự chạy và không cần cron. Mỗi lần đọc catalog hoặc tạo đơn dùng một giá trị now chung cho tất cả sản phẩm.
 
-**FR-EVT-05 Không chồng ưu đãi.** Cùng một sản phẩm không được thuộc hai Event bật có khoảng thời gian giao nhau, kể cả chưa bắt đầu. Hai khoảng liền kề, Event trước kết thúc đúng lúc Event sau bắt đầu, được phép. Event tắt không giữ lịch; bật lại phải kiểm tra. Tạo, sửa hoặc bật gây chồng trả 409 EVENT_OVERLAP kèm sản phẩm xung đột cho ADMIN. Kiểm tra và ghi phải cùng giao dịch để hai yêu cầu đồng thời không vượt ràng buộc.
+**FR-EVT-05 Trùng lịch cùng sản phẩm (lấy mức cao nhất, cảnh báo không chặn lưu).** Cho phép lưu nhiều Event đang bật có khoảng thời gian giao nhau và dùng chung sản phẩm (không chặn `409 EVENT_OVERLAP`). Tại một thời điểm, mỗi sản phẩm chỉ áp dụng **một** Event đang chạy có `discountPercent` cao nhất (không cộng dồn); nếu bằng nhau, ưu tiên Event có `startsAt` muộn hơn, rồi tới `id` lớn hơn (`discount_percent DESC, starts_at DESC, id DESC`). Khi Event thắng kết thúc, bị tắt hoặc bị xóa, giá tự chuyển về Event còn lại có mức cao nhất hoặc giá gốc. Khi ADMIN tạo, sửa hoặc bật Event gây trùng lịch với Event đang bật khác, hệ thống vẫn lưu thành công và trả kèm danh sách cảnh báo (`warnings`) nêu tên các sản phẩm bị trùng và các Event trùng lịch để hiển thị trên giao diện quản trị. Ví dụ: sản phẩm 200.000đ, Event A giảm 20% (8h–18h), Event B giảm 30% (10h–12h) → giá bán lần lượt là 160.000đ / 140.000đ / 160.000đ.
 
 **FR-EVT-06 Đơn giá hiệu lực.** basePrice là inventory.price hiện tại; salePrice = max(1, round(basePrice × (100 − discountPercent) / 100)) VNĐ. Giá hiệu lực là salePrice khi Event bật và đang diễn ra, còn lại basePrice. Làm tròn theo một đơn vị trước khi nhân số lượng, không sửa giá gốc trong kho. Nếu làm tròn khiến giá không thấp hơn giá gốc, không gắn nhãn hoặc tính sản phẩm là giảm giá. Sửa giá kho làm đổi giá ưu đãi của đơn mới.
 
@@ -263,7 +263,7 @@ Các yêu cầu dưới đây thuộc phần mở rộng Event đã triển khai
 
 **FR-EVT-09 Xác nhận lại khi đổi giá.** Checkout mới luôn gửi items[].expectedUnitPrice, là số nguyên 1–1.000.000.000 đang hiển thị cho khách xác nhận. Máy chủ không dùng trường này để tính tiền. Nếu giá hiệu lực khác do bắt đầu, hết, tắt, sửa Event hoặc sửa giá kho, trả 409 PRICE_CHANGED, không tạo đơn và không trừ tồn. Giao diện tải lại giá cùng tổng, thông báo thay đổi và chờ khách xác nhận với khóa idempotency mới. Trường này tùy chọn cho caller cũ; payload chuẩn hóa và hash giữ trường khi có gửi, không chèn mặc định vào yêu cầu cũ. Replay đơn thành công phải được nhận diện trước kiểm tra giá hiện tại; mất phản hồi vẫn thử lại nguyên payload và khóa cũ.
 
-**FR-EVT-10 Banner công khai.** Trang mua sắm hiển thị ảnh, tiêu đề, giới thiệu và nút “Xem sản phẩm giảm giá” khi Event bật, đang diễn ra, có ít nhất một sản phẩm công khai thực sự giảm. Event chưa tới, tắt, kết thúc hoặc không còn hàng phù hợp phải ẩn. Nhiều Event không chồng sản phẩm được hiển thị thành danh sách banner tĩnh theo startsAt giảm dần rồi id giảm dần. Ảnh giữ tỷ lệ, không cắt nội dung quảng bá, có alt theo title; tiêu đề và nút có văn bản riêng. Hàng hết tồn vẫn có thể hiện nhưng không thêm giỏ.
+**FR-EVT-10 Banner công khai.** Trang mua sắm hiển thị ảnh, tiêu đề, giới thiệu và nút “Xem sản phẩm giảm giá” khi Event bật, đang diễn ra và đang **thắng** ít nhất một sản phẩm công khai thực sự giảm (sản phẩm trùng chỉ nằm trong danh sách `eventId` của Event thắng). Event chưa tới, tắt, kết thúc hoặc tạm thời không thắng sản phẩm nào phải ẩn khỏi trang chủ và `GET /api/events/{id}/banner` trả 404. Nhiều Event cùng thắng sản phẩm được hiển thị thành danh sách banner tĩnh theo startsAt giảm dần rồi id giảm dần. Ảnh giữ tỷ lệ, không cắt nội dung quảng bá, có alt theo title; tiêu đề và nút có văn bản riêng. Hàng hết tồn vẫn có thể hiện nhưng không thêm giỏ.
 
 **FR-EVT-11 Điều hướng và lọc giảm giá.** SiteHeader và menu khách mobile có “Giảm giá”, dẫn /?sale=1#collection và luôn xuất hiện. Banner dẫn /?sale=1&eventId={id}#collection. Chế độ này chỉ lấy sản phẩm có saleEvent hiệu lực và kết hợp được loại, giới tính, tên, sắp giá. Bấm Giảm giá trên header xóa eventId và bộ lọc loại, từ khóa, giới tính cũ để xem tất cả ưu đãi. Khám phá bỏ sale/event; Nam hoặc Nữ bỏ sale/event rồi lọc theo hành vi sẵn có. URL trực tiếp, Back và Forward phải phục hồi đúng bộ lọc; mục active có aria-current hoặc nhãn phù hợp. Không có ưu đãi hiển thị “Hiện chưa có sản phẩm giảm giá”. Event ID sai hoặc hết hạn trả kết quả rỗng cùng nút xem mọi ưu đãi, không đưa hàng giá thường dưới nhãn giảm giá.
 
@@ -551,21 +551,21 @@ Ví dụ Event: giá kho 200.000đ, giảm 25% thì giá thực bán 150.000đ. 
 1. ADMIN nhập tên, giới thiệu, giờ bắt đầu và kết thúc theo Việt Nam, trạng thái bật.
 2. ADMIN tải banner hoặc giữ ảnh cũ khi sửa.
 3. Khi tạo hoặc bật Event, ADMIN tìm chọn 1–100 sản phẩm, nhập phần trăm riêng và xem trước giá sau giảm; khi sửa để tắt Event rỗng do xóa hàng, được để danh sách rỗng.
-4. Máy chủ kiểm tra dữ liệu, ảnh, sản phẩm tồn tại và trùng lịch.
-5. Hệ thống ghi Event cùng liên kết, ảnh trong một giao dịch; trả kết quả và cập nhật danh sách.
+4. Máy chủ kiểm tra dữ liệu, ảnh, sản phẩm tồn tại và rà các Event đang bật trùng lịch để lập cảnh báo.
+5. Hệ thống ghi Event cùng liên kết, ảnh trong một giao dịch; trả kết quả kèm `warnings` (nếu có trùng lịch) và cập nhật danh sách.
 
-**Ngoại lệ:** dữ liệu, ảnh, phần trăm hoặc ID sản phẩm sai trả 422; Event không tồn tại khi sửa trả 404; lịch chồng cùng hàng trả 409 EVENT_OVERLAP kèm sản phẩm xung đột. Lỗi ghi rollback toàn bộ. **Hậu điều kiện:** cấu hình hợp lệ được lưu, giá kho và tồn không đổi; Event hiệu lực mới áp dụng giá. **Liên kết:** FR-EVT-01–06, FR-EVT-13–14.
+**Ngoại lệ:** dữ liệu, ảnh, phần trăm hoặc ID sản phẩm sai trả 422; Event không tồn tại khi sửa trả 404. Nếu trùng lịch với Event đang bật khác, vẫn lưu thành công và hiển thị cảnh báo nêu tên sản phẩm và Event trùng. Lỗi ghi rollback toàn bộ. **Hậu điều kiện:** cấu hình hợp lệ được lưu, giá kho và tồn không đổi; Event hiệu lực mới áp dụng giá theo quy tắc mức giảm cao nhất. **Liên kết:** FR-EVT-01–06, FR-EVT-13–14.
 
 ### UC-16 Bật tắt hoặc xóa Event
 
 **Tác nhân:** ADMIN. **Mục tiêu:** dừng, khôi phục hoặc loại chương trình. **Tiền điều kiện:** Event tồn tại; thuộc phạm vi bổ sung. **Kích hoạt:** sửa enabled hoặc chọn xóa.
 
 1. ADMIN tắt Event để ngừng ưu đãi hoặc bật lại Event đã cấu hình.
-2. Máy chủ yêu cầu ít nhất một sản phẩm hợp lệ và kiểm tra lại lịch chồng trước khi bật; Event rỗng vẫn được tắt, trạng thái hiển thị được suy từ giờ và enabled.
+2. Máy chủ yêu cầu ít nhất một sản phẩm hợp lệ khi bật và rà trùng lịch để trả cảnh báo không chặn lưu; Event rỗng vẫn được tắt, trạng thái hiển thị được suy từ giờ và enabled.
 3. Nếu chọn xóa, hệ thống yêu cầu xác nhận tên.
 4. Xác nhận xóa sẽ loại Event, banner và liên kết, rồi tải lại danh sách.
 
-**Ngoại lệ:** bật lại trùng lịch trả EVENT_OVERLAP; hủy xác nhận xóa không đổi dữ liệu; sai quyền bị từ chối. **Hậu điều kiện:** tắt giữ cấu hình; xóa loại chương trình; cả hai không đổi giá kho, tồn hoặc đơn cũ. Giá công khai được tính lại khi tải; checkout kiểm tra lại trên máy chủ. **Liên kết:** FR-EVT-01, FR-EVT-04–05, FR-EVT-14.
+**Ngoại lệ:** bật lại trùng lịch vẫn lưu và hiện cảnh báo nêu sản phẩm/Event trùng; hủy xác nhận xóa không đổi dữ liệu; sai quyền bị từ chối. **Hậu điều kiện:** tắt giữ cấu hình; xóa loại chương trình; cả hai không đổi giá kho, tồn hoặc đơn cũ. Nếu Event vừa tắt/xóa là Event đang thắng, giá và banner tự chuyển về Event còn lại có mức cao nhất hoặc giá gốc; checkout kiểm tra lại trên máy chủ. **Liên kết:** FR-EVT-01, FR-EVT-04–05, FR-EVT-14.
 
 ### UC-17 Xem Event và sản phẩm giảm giá
 
@@ -740,9 +740,9 @@ GET /api/catalog giữ endpoint hiện tại và mở rộng DTO theo mục 6.4.
 
 POST và PATCH Event nhận multipart gồm data JSON và file banner. Toàn bộ body tối đa 6 × 1024 × 1024 byte; metadata tối đa 32.000 byte UTF-8. Khi sửa hoặc tắt mà giữ ảnh, cho phép JSON theo cùng giới hạn metadata. Khi tạo bắt buộc có banner; khi sửa không upload thì giữ ảnh hiện tại, không nhận ID ảnh của Event khác.
 
-Tạo và sửa trả ok=true, data.event; danh sách trả data gồm events, total, page, totalPages, serverTime; xóa trả data.id. page là số nguyên an toàn 1–1.000.000, mặc định 1; API Event từ chối query lặp hoặc không hỗ trợ bằng 422. Đọc, sửa và xóa thành công trả 200; tạo trả 201. Lỗi gồm 401 chưa đăng nhập, 403 sai quyền hoặc Origin, 422 sai dữ liệu hoặc quá giới hạn, 404 không thấy Event hoặc ảnh, 500 lỗi đọc hoặc ghi an toàn.
+Tạo và sửa trả ok=true, data.event và data.warnings (danh sách cảnh báo trùng lịch, rỗng nếu không trùng); danh sách trả data gồm events, total, page, totalPages, serverTime; xóa trả data.id. page là số nguyên an toàn 1–1.000.000, mặc định 1; API Event từ chối query lặp hoặc không hỗ trợ bằng 422. Đọc, sửa và xóa thành công trả 200; tạo trả 201. Lỗi gồm 401 chưa đăng nhập, 403 sai quyền hoặc Origin, 422 sai dữ liệu hoặc quá giới hạn, 404 không thấy Event hoặc ảnh, 500 lỗi đọc hoặc ghi an toàn.
 
-409 EVENT_OVERLAP báo trùng thời gian cùng sản phẩm cho ADMIN. 409 PRICE_CHANGED thuộc endpoint đặt hàng, báo giá hiệu lực khác đơn giá kỳ vọng và không lưu đơn hoặc trừ tồn. Giữ các mã lỗi tồn và idempotency hiện có.
+409 PRICE_CHANGED thuộc endpoint đặt hàng, báo giá hiệu lực khác đơn giá kỳ vọng và không lưu đơn hoặc trừ tồn. Không còn trả 409 EVENT_OVERLAP khi trùng lịch Event. Giữ các mã lỗi tồn và idempotency hiện có.
 
 JSON Event có Cache-Control: no-store. Ảnh là image/webp, X-Content-Type-Options: nosniff và no-store; ảnh preview ADMIN thêm private. Ảnh công khai phải kiểm tra lại điều kiện Event đang công khai, không chỉ tra ID BLOB.
 
@@ -833,7 +833,7 @@ Các dòng dưới đây mô tả điều kiện phải kiểm tra khi nghiệm 
 | AC-27 | FR-EVT-02–03; UC-15 | Từ chối sản phẩm trùng hoặc không tồn tại, phần trăm âm, 0, 100, lẻ hoặc chuỗi; thời gian sai hoặc đảo; mỗi hàng có phần trăm riêng |
 | AC-28 | FR-EVT-13–14; UC-15 | Ảnh giả, sai MIME, quá dung lượng hoặc pixel bị từ chối; giữ đúng ảnh cũ; lỗi ghi rollback Event, banner và liên kết |
 | AC-29 | FR-EVT-04,10; BR-09 | Trước bắt đầu, đúng bắt đầu, đúng kết thúc và khi tắt cho giá, trạng thái, banner đúng; diễn giải giờ Việt Nam đúng |
-| AC-30 | FR-EVT-05; UC-15–16 | Chồng lịch cùng sản phẩm bị EVENT_OVERLAP kể cả bật lại; hai yêu cầu đồng thời không lách; hai khoảng liền kề được phép |
+| AC-30 | FR-EVT-05,10; UC-15–16 | Cho phép lưu nhiều Event bật trùng lịch cùng sản phẩm kèm cảnh báo tên sản phẩm và Event trùng (không chặn 409); chọn mức giảm cao nhất (`discount_percent DESC, starts_at DESC, id DESC`), tự chuyển về mức còn lại khi Event thắng kết thúc/tắt/xóa; sản phẩm trùng chỉ thuộc `eventId` của Event thắng và ẩn banner Event không thắng sản phẩm nào; giá catalog bằng giá đặt hàng |
 | AC-31 | FR-EVT-06–07; UC-17 | Ví dụ 25% và làm tròn đúng; giá tối thiểu 1đ; không giảm thật thì không nhãn; thẻ, chi tiết, giỏ và sắp giá nhất quán |
 | AC-32 | FR-EVT-10–11; UC-17 | Giảm giá và banner đúng từ trang chủ, tài khoản, giỏ, URL trực tiếp, Back/Forward, mobile; Event hết không hiện hàng thường như hàng giảm |
 | AC-33 | FR-EVT-09; UC-18 | Giá đổi trả PRICE_CHANGED, không lưu đơn hoặc trừ tồn; tải lại xong khách xác nhận với khóa mới; caller cũ vẫn dùng được |

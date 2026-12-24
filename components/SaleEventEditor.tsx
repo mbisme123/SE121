@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { money } from "../lib/catalog";
-import { calculateSalePrice, type AdminSaleEvent, type AdminSaleEventProduct } from "../lib/sale-events";
+import { calculateSalePrice, type AdminSaleEvent, type AdminSaleEventProduct, type SaleEventOverlapWarning } from "../lib/sale-events";
 import type { InventoryItem } from "../lib/inventory";
 
 type Props = {
   event: AdminSaleEvent | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, warnings: SaleEventOverlapWarning[]) => void;
 };
 
 function vietnamInput(epoch: number) {
@@ -102,7 +102,7 @@ export function SaleEventEditor({ event, onClose, onSaved }: Props) {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message || "Không thể lưu Event.");
       dialog.current?.close();
-      onSaved(`${event ? "Đã cập nhật" : "Đã tạo"} ${body.data.event.title}.`);
+      onSaved(`${event ? "Đã cập nhật" : "Đã tạo"} ${body.data.event.title}.`, Array.isArray(body.data.warnings) ? body.data.warnings : []);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể lưu Event.");
     } finally { setBusy(false); }

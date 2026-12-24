@@ -215,7 +215,7 @@ function StorefrontContent() {
             const hours = Math.floor(remaining / 3_600_000);
             const minutes = Math.floor(remaining % 3_600_000 / 60_000);
             const seconds = Math.floor(remaining % 60_000 / 1000);
-            return <article className="sale-event-banner" key={event.id}>
+            return <article className="sale-event-banner" data-event-id={event.id} key={event.id}>
               <img src={event.bannerUrl} alt={`Banner ${event.title}`} />
               <div><p>Event giảm giá</p><h2>{event.title}</h2>{event.description && <p>{event.description}</p>}
                 <time dateTime={new Date(event.endsAt).toISOString()} aria-label={`Còn ${hours} giờ ${minutes} phút ${seconds} giây`}>{hours}:{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</time>

@@ -35,13 +35,31 @@ export type SaleEventPage = {
   serverTime: number;
 };
 
-export class EventOverlapError extends Error {
-  readonly productIds: string[];
-  constructor(productIds: string[]) {
-    super("Enabled sale events cannot overlap for the same product");
-    this.productIds = productIds;
-  }
-}
+export type SaleEventOverlapEvent = {
+  eventId: string;
+  title: string;
+  discountPercent: number;
+  startsAt: number;
+  endsAt: number;
+};
+
+export type SaleEventOverlapWarning = {
+  productId: string;
+  productName: string;
+  events: SaleEventOverlapEvent[];
+};
+
+export type SaleEventSaveResult = {
+  event: AdminSaleEvent;
+  warnings: SaleEventOverlapWarning[];
+};
+
+export type SaleEventCandidate = {
+  productId: string;
+  eventId: string;
+  discountPercent: number;
+  startsAt: number;
+};
 
 export class SaleEventNotFoundError extends Error {}
 
@@ -102,4 +120,40 @@ export function calculateSalePrice(basePrice: number, discountPercent: number): 
   const one = BigInt(1);
   const rounded = (BigInt(basePrice) * BigInt(100 - discountPercent) + BigInt(50)) / BigInt(100);
   return Number(rounded < one ? one : rounded);
+}
+
+/**
+ * Shared priority rule for overlapping active sale events on the same product:
+ * 1. Highest discount_percent wins (no stacking).
+ * 2. Tie-breaker: later starts_at wins.
+ * 3. Tie-breaker: larger eventId (byte order, matching MySQL utf8mb4_bin id DESC) wins.
+ */
+export function compareSaleEventPriority(
+  a: Pick<SaleEventCandidate, "discountPercent" | "startsAt" | "eventId">,
+  b: Pick<SaleEventCandidate, "discountPercent" | "startsAt" | "eventId">,
+): number {
+  if (a.discountPercent !== b.discountPercent) return b.discountPercent - a.discountPercent;
+  if (a.startsAt !== b.startsAt) return b.startsAt - a.startsAt;
+  if (a.eventId === b.eventId) return 0;
+  return a.eventId > b.eventId ? -1 : 1;
+}
+
+export function pickWinningSalePrices<T extends SaleEventCandidate>(activePrices: readonly T[]): Map<string, T> {
+  const winners = new Map<string, T>();
+  for (const candidate of activePrices) {
+    const current = winners.get(candidate.productId);
+    if (!current || compareSaleEventPriority(candidate, current) < 0) {
+      winners.set(candidate.productId, candidate);
+    }
+  }
+  return winners;
+}
+
+export function formatOverlapWarningMessage(warnings: readonly SaleEventOverlapWarning[]): string {
+  if (!warnings.length) return "";
+  const details = warnings.map(warning => {
+    const eventList = warning.events.map(event => `${event.title} (${event.discountPercent}%)`).join(", ");
+    return `${warning.productName} trùng với ${eventList}`;
+  }).join("; ");
+  return `Cảnh báo trùng lịch: ${details}. Khi cùng diễn ra, mỗi sản phẩm sẽ áp dụng mức giảm cao nhất.`;
 }

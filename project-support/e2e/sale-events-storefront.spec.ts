@@ -175,3 +175,76 @@ test("timer và focus bỏ giá stale, khóa checkout rồi phục hồi sau ret
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => catalogRequests).toBeGreaterThan(beforeFocus);
 });
+
+test("Event trùng sản phẩm lấy mức giảm cao nhất, ẩn banner Event thua và lọc đúng theo eventId", async ({ page }) => {
+  const login = await page.request.post(`${baseUrl}/api/auth/login`, { data: admin, headers: { Origin: baseUrl } });
+  expect(login.ok()).toBeTruthy();
+  const inventory = await (await page.request.get(`${baseUrl}/api/admin/inventory?page=1`)).json();
+  const shared = inventory.data.items.find((item: { id: string; price: number; colors?: unknown[] }) => item.price >= 1000);
+  expect(shared).toBeTruthy();
+  const now = Date.now();
+  const titleA = `Overlap Store A ${now}`;
+  const titleB = `Overlap Store B ${now}`;
+
+  const createdA = await page.request.post(`${baseUrl}/api/admin/events`, {
+    headers: { Origin: baseUrl },
+    multipart: {
+      data: JSON.stringify({ title: titleA, description: "Event 20%", startsAt: now - 120_000, endsAt: now + 3_600_000, enabled: true, products: [{ productId: shared.id, discountPercent: 20 }] }),
+      banner: { name: "banner.png", mimeType: "image/png", buffer: png },
+    },
+  });
+  expect(createdA.status()).toBe(201);
+  const eventA = (await createdA.json()).data.event;
+
+  const createdB = await page.request.post(`${baseUrl}/api/admin/events`, {
+    headers: { Origin: baseUrl },
+    multipart: {
+      data: JSON.stringify({ title: titleB, description: "Event 30%", startsAt: now - 60_000, endsAt: now + 1_800_000, enabled: true, products: [{ productId: shared.id, discountPercent: 30 }] }),
+      banner: { name: "banner.png", mimeType: "image/png", buffer: png },
+    },
+  });
+  expect(createdB.status()).toBe(201);
+  const eventB = (await createdB.json()).data.event;
+
+  const highPrice = new Intl.NumberFormat("vi-VN").format(Math.round(shared.price * 0.7));
+  const lowPrice = new Intl.NumberFormat("vi-VN").format(Math.round(shared.price * 0.8));
+
+  try {
+    await page.context().clearCookies();
+    await page.goto(baseUrl);
+    // Event A wins 0 products while Event B is active -> banner A hidden, banner B visible
+    await expect(page.locator(`.sale-event-banner[data-event-id="${eventB.id}"]`)).toBeVisible();
+    await expect(page.locator(`.sale-event-banner[data-event-id="${eventA.id}"]`)).toHaveCount(0);
+
+    // Filter by winning Event B shows product at 30% off; filter by losing Event A is empty
+    await page.goto(`${baseUrl}/?sale=1&eventId=${eventB.id}#collection`);
+    await expect(page.locator(".product-card")).toHaveCount(1);
+    await expect(page.locator(".product-card .price")).toContainText(highPrice);
+
+    await page.goto(`${baseUrl}/?sale=1&eventId=${eventA.id}#collection`);
+    await expect(page.getByText("Hiện chưa có sản phẩm giảm giá")).toBeVisible();
+
+    // Disable Event B -> automatically reverts to Event A (20% off) and banner A reappears!
+    await page.request.post(`${baseUrl}/api/auth/login`, { data: admin, headers: { Origin: baseUrl } });
+    const disableB = await page.request.patch(`${baseUrl}/api/admin/events/${eventB.id}`, {
+      headers: { Origin: baseUrl },
+      multipart: {
+        data: JSON.stringify({ title: titleB, description: "Event 30%", startsAt: now - 60_000, endsAt: now + 1_800_000, enabled: false, products: [{ productId: shared.id, discountPercent: 30 }] }),
+      },
+    });
+    expect(disableB.status()).toBe(200);
+    await page.context().clearCookies();
+
+    await page.goto(baseUrl);
+    await expect(page.locator(`.sale-event-banner[data-event-id="${eventA.id}"]`)).toBeVisible();
+    await expect(page.locator(`.sale-event-banner[data-event-id="${eventB.id}"]`)).toHaveCount(0);
+    await page.goto(`${baseUrl}/?sale=1&eventId=${eventA.id}#collection`);
+    await expect(page.locator(".product-card")).toHaveCount(1);
+    await expect(page.locator(".product-card .price")).toContainText(lowPrice);
+  } finally {
+    await page.context().clearCookies();
+    await page.request.post(`${baseUrl}/api/auth/login`, { data: admin, headers: { Origin: baseUrl } });
+    await page.request.delete(`${baseUrl}/api/admin/events/${eventB.id}`, { headers: { Origin: baseUrl } });
+    await page.request.delete(`${baseUrl}/api/admin/events/${eventA.id}`, { headers: { Origin: baseUrl } });
+  }
+});

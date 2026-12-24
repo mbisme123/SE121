@@ -132,6 +132,50 @@ test("checkout replay wins before current event price and changed expected paylo
   assert.equal(await stock("event-replay-black"), 2);
 });
 
+test("overlapping sale events charge identical highest-discount price in catalog and checkout with fallback on disable", async () => {
+  await fixture("overlap-order", 6, 0, 200000);
+  const now = Date.now();
+  const lowLaterId = `${prefix}event-ov-low`;
+  const highEarlierId = `${prefix}event-ov-high`;
+  // Intentionally make the 30% event start EARLIER than the 20% event to verify highest discount beats starts_at DESC!
+  await saleEventRepository.create(highEarlierId, {
+    title: "Ưu đãi 30%", description: null, startsAt: now - 120_000, endsAt: now + 120_000, enabled: true,
+    products: [{ productId: `${prefix}overlap-order`, discountPercent: 30 }],
+  }, new Uint8Array([1]), now - 2, now);
+  await saleEventRepository.create(lowLaterId, {
+    title: "Ưu đãi 20%", description: null, startsAt: now - 30_000, endsAt: now + 180_000, enabled: true,
+    products: [{ productId: `${prefix}overlap-order`, discountPercent: 20 }],
+  }, new Uint8Array([2]), now - 1, now);
+
+  const { createCatalogService } = await import("../../lib/catalog-service.ts");
+  const { saleEventCatalogReader } = await import("../../lib/sale-event-repository.ts");
+  const catalog = await createCatalogService(saleEventCatalogReader, () => now).getCatalog();
+  const catalogProduct = catalog.products.find(p => p.id === `${prefix}overlap-order`);
+  assert.equal(catalogProduct.price, 140000);
+  assert.equal(catalogProduct.saleEvent.id, highEarlierId);
+
+  // Stale lower-discount expectedUnitPrice (160000) is rejected with 409 PRICE_CHANGED
+  let response = await placeOrder(request(body([{ ...line("overlap-order"), expectedUnitPrice: 160000 }])));
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, "PRICE_CHANGED");
+
+  // Matching highest-discount expectedUnitPrice (140000) succeeds and snapshots 140000
+  response = await placeOrder(request(body([{ ...line("overlap-order"), expectedUnitPrice: 140000 }])));
+  assert.equal(response.status, 201);
+  let receipt = (await response.json()).data.order;
+  assert.equal(receipt.subtotal, 140000);
+  assert.equal((await row("SELECT unit_price FROM order_items WHERE order_id = ?", receipt.id)).unit_price, "140000");
+
+  // Disabling the winning 30% event immediately falls back to 20% (160000) in both catalog and checkout
+  await db.execute("UPDATE sale_events SET enabled = 0 WHERE id = ?", [highEarlierId]);
+  const fallbackCatalog = await createCatalogService(saleEventCatalogReader, () => Date.now()).getCatalog();
+  assert.equal(fallbackCatalog.products.find(p => p.id === `${prefix}overlap-order`).price, 160000);
+  response = await placeOrder(request(body([{ ...line("overlap-order"), expectedUnitPrice: 160000 }])));
+  assert.equal(response.status, 201);
+  receipt = (await response.json()).data.order;
+  assert.equal(receipt.subtotal, 160000);
+});
+
 test("sale event checkout snapshot survives event deletion in history reports and PDF", async () => {
   await fixture("event-snapshot", 3, 0, 200000);
   const eventId = await activeSale("event-snapshot", 25);

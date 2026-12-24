@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SaleEventEditor } from "./SaleEventEditor";
-import type { AdminSaleEvent, SaleEventPage, SaleEventStatus } from "../lib/sale-events";
+import { formatOverlapWarningMessage, type AdminSaleEvent, type SaleEventPage, type SaleEventStatus } from "../lib/sale-events";
 
 const statusLabels: Record<SaleEventStatus, string> = { DISABLED: "Đã tắt", UPCOMING: "Sắp diễn ra", ACTIVE: "Đang diễn ra", ENDED: "Đã kết thúc" };
 
@@ -24,6 +24,7 @@ export function SaleEventManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [warning, setWarning] = useState("");
   const [editor, setEditor] = useState<AdminSaleEvent | null | undefined>();
   const [removing, setRemoving] = useState<AdminSaleEvent>();
   const [busyId, setBusyId] = useState("");
@@ -65,6 +66,7 @@ export function SaleEventManager() {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message || "Không thể đổi trạng thái Event.");
       setNotice(`Đã ${enabled ? "bật" : "tắt"} ${event.title}.`);
+      setWarning(formatOverlapWarningMessage(Array.isArray(body.data.warnings) ? body.data.warnings : []));
       setRefresh(value => value + 1);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Không thể đổi trạng thái Event."); }
     finally { setBusyId(""); }
@@ -80,6 +82,7 @@ export function SaleEventManager() {
       if (!response.ok) throw new Error(body.error?.message || "Không thể xóa Event.");
       deleteDialog.current?.close();
       setNotice(`Đã xóa ${removing.title}.`);
+      setWarning("");
       setRefresh(value => value + 1);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Không thể xóa Event."); }
     finally { setBusyId(""); }
@@ -87,8 +90,9 @@ export function SaleEventManager() {
 
   return (
     <main className="admin-dashboard event-page">
-      <header className="admin-page-heading"><div><h1>Event giảm giá</h1><p>Lịch hiển thị theo giờ Việt Nam (UTC+7)</p></div><button className="primary-button" onClick={clickEvent => { editorOpener.current = clickEvent.currentTarget; setNotice(""); setEditor(null); }}>Tạo Event <span aria-hidden="true">+</span></button></header>
+      <header className="admin-page-heading"><div><h1>Event giảm giá</h1><p>Lịch hiển thị theo giờ Việt Nam (UTC+7)</p></div><button className="primary-button" onClick={clickEvent => { editorOpener.current = clickEvent.currentTarget; setNotice(""); setWarning(""); setEditor(null); }}>Tạo Event <span aria-hidden="true">+</span></button></header>
       {notice && <p className="admin-create-success" role="status">{notice}</p>}
+      {warning && <p className="event-overlap-warning" role="status">{warning}</p>}
       {error ? <div className="event-load-error" role="alert"><p className="form-error">{error}</p><button onClick={() => setRefresh(value => value + 1)}>Thử lại</button></div> : null}
       <section className="admin-report" aria-label="Danh sách Event giảm giá">
         {loading ? <p role="status">Đang tải Event…</p> : !data?.events.length ? <div className="event-empty"><h2>Chưa có Event giảm giá</h2><p>Tạo Event đầu tiên để lên lịch banner và giá khuyến mãi.</p></div> : <div className="event-grid">{data.events.map(event => <article className="event-card" key={event.id}>
@@ -101,7 +105,7 @@ export function SaleEventManager() {
         </article>)}</div>}
         {(data?.totalPages || 1) > 1 && <nav className="inventory-pagination" aria-label="Phân trang Event"><button disabled={page === 1} onClick={() => setPage(value => value - 1)}>Trang trước</button><span>Trang {page} / {data?.totalPages}</span><button disabled={page === data?.totalPages} onClick={() => setPage(value => value + 1)}>Trang sau</button></nav>}
       </section>
-      {editor !== undefined && <SaleEventEditor event={editor} onClose={closeEditor} onSaved={message => { setNotice(message); setRefresh(value => value + 1); setEditor(undefined); }} />}
+      {editor !== undefined && <SaleEventEditor event={editor} onClose={closeEditor} onSaved={(message, warnings) => { setNotice(message); setWarning(formatOverlapWarningMessage(warnings)); setRefresh(value => value + 1); setEditor(undefined); }} />}
       <dialog ref={deleteDialog} className="inventory-dialog inventory-confirm" aria-labelledby="event-delete-title" onClose={() => setRemoving(undefined)} onCancel={cancelEvent => { if (busyId) cancelEvent.preventDefault(); }}>
         <h2 id="event-delete-title">Xóa Event giảm giá?</h2><p>Bạn sẽ xóa <strong>{removing?.title}</strong>. Thao tác này không thể hoàn tác.</p>
         <div className="inventory-dialog-actions"><button disabled={Boolean(busyId)} onClick={() => deleteDialog.current?.close()}>Hủy</button><button className="inventory-delete" disabled={Boolean(busyId)} onClick={remove}>{busyId ? "Đang xóa…" : "Xác nhận xóa"}</button></div>
