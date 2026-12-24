@@ -4,6 +4,12 @@ import {
   timingSafeEqual,
   type ScryptOptions,
 } from "node:crypto";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  validateRegistration,
+} from "./password-policy.ts";
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validateRegistration };
 const EMAIL = /^[^\s@]+@gmail\.com$/;
 const SCRYPT_N = 2 ** 15;
 const SCRYPT_R = 8;
@@ -17,10 +23,6 @@ export type PublicUser = {
   email: string;
   role: Role;
 };
-
-export function validateRegistration(password: string, confirmation: string) {
-  return password === confirmation ? "" : "Mật khẩu xác nhận chưa trùng khớp.";
-}
 
 export function parseRegistrationInput(value: unknown) {
   if (!isRecord(value)) return null;
@@ -120,7 +122,7 @@ export async function verifyPassword(password: string, encoded: string) {
   }
 }
 
-function normalizeEmail(value: unknown) {
+export function normalizeEmail(value: unknown) {
   if (typeof value !== "string") return "";
   const email = value.trim().toLowerCase();
   return email.length <= 254 && EMAIL.test(email) ? email : "";

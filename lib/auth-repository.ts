@@ -14,17 +14,20 @@ type UserRow = RowDataPacket & {
   email: string;
   password_hash: string;
   role: Role;
+  password_login_enabled?: number | string;
 };
 
 export async function createUser(input: {
   fullName: string;
   email: string;
   passwordHash: string;
+  passwordLoginEnabled?: boolean;
 }, connection?: PoolConnection) {
   const user: PublicUser = { id: randomUUID(), fullName: input.fullName, email: input.email, role: "CUSTOMER" };
+  const passwordLoginEnabled = input.passwordLoginEnabled === false ? 0 : 1;
   await (connection ?? getPool()).execute(
-    "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'CUSTOMER', ?)",
-    [user.id, user.fullName, user.email, input.passwordHash, Date.now()],
+    "INSERT INTO users (id, full_name, email, password_hash, role, password_login_enabled, created_at) VALUES (?, ?, ?, ?, 'CUSTOMER', ?, ?)",
+    [user.id, user.fullName, user.email, input.passwordHash, passwordLoginEnabled, Date.now()],
   );
   return user;
 }
@@ -40,7 +43,7 @@ export async function createManagedUser(input: {
   if (!connection) return withTransaction(target => createManagedUser(input, target));
   const user: PublicUser = { id: randomUUID(), fullName: input.fullName, email: input.email, role: input.role };
   await connection.execute(
-    "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO users (id, full_name, email, password_hash, role, password_login_enabled, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)",
     [user.id, user.fullName, user.email, input.passwordHash, user.role, Date.now()],
   );
   if (input.role === "ADMIN") {
@@ -54,7 +57,15 @@ export async function createManagedUser(input: {
 
 export async function findUserWithPassword(email: string, connection?: PoolConnection) {
   const [rows] = await (connection ?? getPool()).execute<UserRow[]>(
-    "SELECT id, full_name, email, password_hash, role FROM users WHERE email = ?",
+    "SELECT id, full_name, email, password_hash, role, password_login_enabled FROM users WHERE email = ?",
+    [email],
+  );
+  return rows[0];
+}
+
+export async function findUserWithPasswordForUpdate(email: string, connection: PoolConnection) {
+  const [rows] = await connection.execute<UserRow[]>(
+    "SELECT id, full_name, email, password_hash, role, password_login_enabled FROM users WHERE email = ? FOR UPDATE",
     [email],
   );
   return rows[0];
@@ -172,8 +183,22 @@ function createUserRepository(connection?: PoolConnection): UserRepository {
     },
     async findCredentials(email) {
       const row = await findUserWithPassword(email, connection);
-      return row ? { ...toPublicUser(row), passwordHash: row.password_hash } : undefined;
+      return row ? {
+        ...toPublicUser(row),
+        passwordHash: row.password_hash,
+        passwordLoginEnabled: row.password_login_enabled === undefined ? true : Number(row.password_login_enabled) === 1,
+      } : undefined;
     },
+    ...(connection ? {
+      async findCredentialsForUpdate(email: string) {
+        const row = await findUserWithPasswordForUpdate(email, connection);
+        return row ? {
+          ...toPublicUser(row),
+          passwordHash: row.password_hash,
+          passwordLoginEnabled: row.password_login_enabled === undefined ? true : Number(row.password_login_enabled) === 1,
+        } : undefined;
+      },
+    } : {}),
   };
 }
 

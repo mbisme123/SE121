@@ -19,7 +19,7 @@ await cleanup();
 after(async()=>{ await cleanup(); await db.end(); });
 const { salesReportGET, salesReportPdfGET } = await import('../../lib/sales-report-api.ts');
 const { createManagedUser, createSession } = await import('../../lib/auth-repository.ts');
-await db.execute("INSERT INTO users VALUES ('tasksix-sales-buyer','Khách thử','sales@gmail.com','secret','CUSTOMER',0)");
+await db.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES ('tasksix-sales-buyer','Khách thử','sales@gmail.com','secret','CUSTOMER',0)");
 const admin=await createManagedUser({fullName:'Quản trị báo cáo',email:'tasksix-sales-admin@gmail.com',passwordHash:'hash',role:'ADMIN',birthDate:'1990-01-01',phone:'0901234567',address:'Địa chỉ riêng'});
 const adminCookie=`forme_session=${await createSession(admin.id)}`, buyerCookie=`forme_session=${await createSession('tasksix-sales-buyer')}`;
 const request=(query='from=2086-10-14&to=2086-10-14',cookie=adminCookie)=>new Request(`http://local.test/api/admin/reports/sales?${query}`,{headers:{Cookie:cookie}});

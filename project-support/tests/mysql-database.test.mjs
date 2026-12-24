@@ -42,6 +42,8 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "order_items",
     "order_lifecycle",
     "orders",
+    "password_reset_attempts",
+    "password_reset_tokens",
     "payment_attempts",
     "sale_event_products",
     "sale_events",
@@ -54,6 +56,12 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'email'`);
   assert.equal(emailColumns[0].collationName, "utf8mb4_0900_ai_ci");
+  const [passwordLoginColumns] = await pool.query(`
+    SELECT column_default AS columnDefault, is_nullable AS isNullable
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'password_login_enabled'`);
+  assert.equal(passwordLoginColumns[0].columnDefault, "1");
+  assert.equal(passwordLoginColumns[0].isNullable, "NO");
 
   const [foreignKeys] = await pool.query(`
     SELECT kcu.table_name AS tableName, kcu.column_name AS columnName,
@@ -73,6 +81,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_lifecycle", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
     { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
     { tableName: "orders", columnName: "user_id", referencedTableName: "users", deleteRule: "RESTRICT" },
+    { tableName: "password_reset_tokens", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
     { tableName: "payment_attempts", columnName: "order_id", referencedTableName: "orders", deleteRule: "RESTRICT" },
     { tableName: "sale_event_products", columnName: "event_id", referencedTableName: "sale_events", deleteRule: "CASCADE" },
     { tableName: "sale_event_products", columnName: "product_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
@@ -84,6 +93,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     FROM information_schema.statistics
     WHERE table_schema = DATABASE()
       AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_items_order', 'orders_customer_history', 'orders_history',
+        'password_reset_attempts_window', 'password_reset_tokens_expires', 'password_reset_tokens_user',
         'sale_event_products_product', 'sale_events_created', 'sale_events_schedule')
     GROUP BY table_name, index_name
     ORDER BY table_name, index_name`);
@@ -92,6 +102,9 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "order_items", indexName: "order_items_order" },
     { tableName: "orders", indexName: "orders_customer_history" },
     { tableName: "orders", indexName: "orders_history" },
+    { tableName: "password_reset_attempts", indexName: "password_reset_attempts_window" },
+    { tableName: "password_reset_tokens", indexName: "password_reset_tokens_expires" },
+    { tableName: "password_reset_tokens", indexName: "password_reset_tokens_user" },
     { tableName: "sale_event_products", indexName: "sale_event_products_product" },
     { tableName: "sale_events", indexName: "sale_events_created" },
     { tableName: "sale_events", indexName: "sale_events_schedule" },
@@ -231,7 +244,7 @@ test("migration 006 safely drops legacy 005 VNPay operations tables and constrai
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downMigrations = await Promise.all(["006_drop_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+  const downMigrations = await Promise.all(["007_password_reset", "006_drop_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
     name,
     sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
   })));

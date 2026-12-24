@@ -28,7 +28,7 @@ export type RegistrationInput = NonNullable<ReturnType<typeof parseRegistrationI
 export type ManagedUserInput = NonNullable<ReturnType<typeof parseManagedUserInput>>;
 export type LoginInput = NonNullable<ReturnType<typeof parseLoginInput>>;
 export type GoogleIdentityInput = NonNullable<ReturnType<typeof parseGoogleIdentityInput>>;
-export type CredentialUser = PublicUser & { passwordHash: string };
+export type CredentialUser = PublicUser & { passwordHash: string; passwordLoginEnabled?: boolean };
 export type ManagedUserRecord = { fullName: string; email: string; passwordHash: string } & (
   | { role: "CUSTOMER" }
   | { role: "ADMIN"; birthDate: string; phone: string; address: string }
@@ -36,9 +36,10 @@ export type ManagedUserRecord = { fullName: string; email: string; passwordHash:
 export class DuplicateEmailError extends Error {}
 
 export interface UserRepository {
-  createCustomer(input: { fullName: string; email: string; passwordHash: string }): Promise<PublicUser>;
+  createCustomer(input: { fullName: string; email: string; passwordHash: string; passwordLoginEnabled?: boolean }): Promise<PublicUser>;
   createManaged(input: ManagedUserRecord): Promise<PublicUser>;
   findCredentials(email: string): Promise<CredentialUser | undefined>;
+  findCredentialsForUpdate?(email: string): Promise<CredentialUser | undefined>;
 }
 export interface SessionRepository {
   create(userId: string): Promise<string>;

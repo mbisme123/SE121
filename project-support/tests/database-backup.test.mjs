@@ -23,7 +23,7 @@ test("logical backup restores schema and data without persisting credentials", a
   try {
     const backup = await backupDatabase({ url, outputPath: backupPath, now: new Date("2026-11-22T12:00:00.000Z") });
     assert.equal(backup.database, "forme_test");
-    assert.equal(backup.tableCount, 13);
+    assert.equal(backup.tableCount, 15);
     assert.ok(backup.rowCount > 0);
     assert.equal((await readFile(backupPath, "utf8")).includes(password), false);
 
@@ -33,7 +33,7 @@ test("logical backup restores schema and data without persisting credentials", a
 
     const restored = await restoreDatabase({ url, inputPath: backupPath });
     assert.equal(restored.database, "forme_test");
-    assert.equal(restored.tableCount, 13);
+    assert.equal(restored.tableCount, 15);
 
     const verificationPool = createPool({ uri: url, supportBigNumbers: true, bigNumberStrings: true });
     const [[marker]] = await verificationPool.query("SELECT COUNT(*) AS count FROM login_attempts WHERE email_hash = ?", ["f".repeat(64)]);

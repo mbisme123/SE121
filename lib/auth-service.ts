@@ -33,13 +33,19 @@ export function createAuthService({ users, sessions, attempts, passwords, unitOf
       if (retryAfter) return { ok: false, reason: "TOO_MANY_ATTEMPTS", retryAfter };
       const user = await users.findCredentials(input.email);
       let valid = false;
-      if (user) valid = await passwords.verify(input.password, user.passwordHash);
+      if (user && user.passwordLoginEnabled !== false) valid = await passwords.verify(input.password, user.passwordHash);
       else await passwords.hash(input.password);
-      if (!user || !valid) {
+      if (!user || user.passwordLoginEnabled === false || !valid) {
         return { ok: false, reason: "INVALID_CREDENTIALS" };
       }
       const publicUser: PublicUser = { id: user.id, fullName: user.fullName, email: user.email, role: user.role };
-      return unitOfWork.run(async ({ attempts, sessions }) => {
+      return unitOfWork.run(async ({ users: txUsers, attempts, sessions }) => {
+        if (txUsers?.findCredentialsForUpdate) {
+          const current = await txUsers.findCredentialsForUpdate(input.email);
+          if (!current || current.passwordLoginEnabled === false || current.passwordHash !== user.passwordHash) {
+            return { ok: false as const, reason: "INVALID_CREDENTIALS" as const };
+          }
+        }
         await attempts.clear(input.email);
         await sessions.delete(previousToken);
         return { ok: true as const, user: publicUser, token: await sessions.create(user.id) };
@@ -59,6 +65,7 @@ export function createAuthService({ users, sessions, attempts, passwords, unitOf
               fullName: input.fullName,
               email: input.email,
               passwordHash: generatedHash ?? await passwords.hash(randomBytes(32).toString("base64url")),
+              passwordLoginEnabled: false,
             });
           } catch (cause) {
             if (!(cause instanceof DuplicateEmailError)) throw cause;

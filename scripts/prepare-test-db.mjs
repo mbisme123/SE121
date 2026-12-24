@@ -44,7 +44,7 @@ export async function seedTestFixtures(connection) {
     return { id, input: { name: index === 6 ? "Áo thun Oversize Unisex" : item.name, gender: index === 6 ? "Unisex" : item.gender, category: item.category, price: item.price, fabric: item.fabric, care: item.care, quantity: colors.reduce((sum, color) => sum + color.quantity, 0) }, colors };
   });
 
-  for (const table of ["sale_event_products", "sale_events", "payment_attempts", "order_lifecycle", "order_items", "orders", "sessions", "login_attempts", "admin_profiles", "inventory_color_sizes", "inventory_colors", "inventory", "users"]) {
+  for (const table of ["sale_event_products", "sale_events", "payment_attempts", "order_lifecycle", "order_items", "orders", "password_reset_tokens", "password_reset_attempts", "sessions", "login_attempts", "admin_profiles", "inventory_color_sizes", "inventory_colors", "inventory", "users"]) {
     await connection.query(`DELETE FROM ${table}`);
   }
   for (const user of users) {

@@ -33,7 +33,7 @@ return service.report(parseSalesFilters(new URLSearchParams('from=1970-01-01&to=
 }
 
 test('order seed preserves accounts, stock, existing orders/lifecycle and reports on rerun',async()=>{
- await db.execute("INSERT INTO users VALUES ('tasksix-seed-buyer','Khách mẫu','forme.demo.tasksix@gmail.com','original-hash','CUSTOMER',0)");
+ await db.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES ('tasksix-seed-buyer','Khách mẫu','forme.demo.tasksix@gmail.com','original-hash','CUSTOMER',0)");
  await db.execute("INSERT INTO inventory (id,name,category,quantity,price,fabric,care,search_text) VALUES ('tasksix-seed-shirt','Áo mẫu','Áo thun',10,101,'Cotton','Giặt nhẹ','ao mau')");
  await db.execute("INSERT INTO inventory_colors (id,inventory_id,name,hex,image,quantity,warning_quantity) VALUES ('tasksix-seed-black','tasksix-seed-shirt','Đen','#000000',?,10,2)",[Buffer.from([1,2,3])]);
  await db.execute("INSERT INTO inventory_color_sizes VALUES ('tasksix-seed-black','M',10,2)");
@@ -57,7 +57,7 @@ test('order seed preserves accounts, stock, existing orders/lifecycle and report
 
 test('seed rolls back earlier orders when a later idempotency key conflicts and closes its pool',async()=>{
  const email='forme.demo.tasksix.rollback@gmail.com';
- await db.execute("INSERT INTO users VALUES ('tasksix-seed-rollback','Khách rollback',?,'original-hash','CUSTOMER',0)",[email]);
+ await db.execute("INSERT INTO users (id,full_name,email,password_hash,role,created_at) VALUES ('tasksix-seed-rollback','Khách rollback',?,'original-hash','CUSTOMER',0)",[email]);
  const key='demo-order-v1-'+createHash('sha256').update(email).digest('hex').slice(0,12)+'-02';
  await db.execute("INSERT INTO orders (id,user_id,idempotency_key,request_hash,full_name,phone,address,payment_method,payment_status,subtotal,shipping,total,created_at) VALUES ('tasksix-seed-blocker','tasksix-seed-rollback',?,?,'Tên giữ nguyên','0901234567','Địa chỉ giữ nguyên','CASH','PENDING',101,0,101,0)",[key,'x'.repeat(64)]);
  const before=await snapshot();

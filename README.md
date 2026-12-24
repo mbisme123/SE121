@@ -29,6 +29,7 @@ Mở http://localhost:3000. Bản production: `npm run build`, sau đó `npm sta
 - Admin tạo tài khoản khách hàng/admin tại `/admin/users/new`; email phải có đuôi `@gmail.com`, mật khẩu tối thiểu 8 ký tự.
 - Kho hàng tại `/admin/inventory`: thêm, sửa, xóa có xác nhận, tìm kiếm không dấu và phân trang; lưu tên, loại, số lượng, giá VNĐ, vải may và lưu ý sử dụng vào MySQL.
 - Mật khẩu băm bằng scrypt, phiên cookie HttpOnly, giới hạn đăng nhập sai, kiểm tra same-origin và security headers.
+- Quên mật khẩu qua email SMTP cho tài khoản khách hàng (`CUSTOMER`) đăng ký bằng mật khẩu: `/account` → `/account/forgot-password` → email có nút **Xác nhận đặt lại mật khẩu** → `/account/reset-password` → đăng nhập lại. Tài khoản chỉ dùng Google giữ nguyên đăng nhập Google; `ADMIN` nằm ngoài phạm vi tự đặt lại qua email.
 - Thanh điều hướng dùng chung luôn hiển thị khi cuộn; tài khoản ở `/account`, giỏ hàng ở `/cart`.
 - Khách đăng nhập thành công được chuyển thẳng tới danh sách mua sắm; phiên đã đăng nhập khi mở `/account` cũng chuyển về cửa hàng (admin về `/admin`). Khám phá/Nữ/Nam trên header cuộn đến danh sách và chọn đúng nhóm, kể cả khi đi từ trang khác; liên kết giữ nhóm sau khi tải lại trang.
 - Menu ba gạch dùng chung trên các trang cửa hàng/tài khoản/giỏ và trang admin. Khách có Cửa hàng, Lịch sử mua hàng, Giỏ hàng, Đăng xuất; admin có thêm lịch sử toàn cửa hàng cùng các mục quản trị. Menu đóng bằng Escape/bấm ngoài và giữ thao tác bàn phím trong menu khi mở.
@@ -54,6 +55,45 @@ Remove-Item Env:ADMIN_PASSWORD
 ```
 
 Dữ liệu nằm trong database được chỉ định bởi `DATABASE_URL`. Khi triển khai thật, bắt buộc dùng HTTPS, secret riêng và quy trình sao lưu/khôi phục MySQL đã kiểm chứng.
+
+## Quên mật khẩu qua email (SMTP)
+
+Tính năng áp dụng riêng cho khách hàng (`CUSTOMER`) có đăng nhập mật khẩu (`password_login_enabled = 1`). Tài khoản mới tạo bằng Google OAuth được đánh dấu `password_login_enabled = 0` và tiếp tục đăng nhập bằng Google; tài khoản đã đăng ký mật khẩu rồi liên kết Google vẫn giữ `password_login_enabled = 1`. Dữ liệu cũ trước migration `007_password_reset` mặc định `password_login_enabled = 1` để không khóa tài khoản mật khẩu hiện có. `ADMIN` không đặt lại mật khẩu qua luồng công khai này.
+
+**Nâng cấp migration `007` và backfill dữ liệu cũ (nên thực hiện trước khi bật SMTP thật):**
+
+1. Chạy `database/migrations/007_password_reset.up.sql` trên database mục tiêu (idempotent).
+2. **Giới hạn lịch sử**: schema trước `007` không lưu phương thức đăng ký hay Google `sub`, và tài khoản Google trước `007` dùng cùng định dạng hash `scrypt` như tài khoản mật khẩu. **Không tự suy diễn tài khoản Google-only từ `password_hash` hay định dạng email**, và không gán nhầm các tài khoản mật khẩu đã liên kết Google. Nếu không có danh sách Google-only trước `007` đã xác minh, giữ nguyên mặc định `password_login_enabled = 1` và ghi nhận giới hạn này cho bản ghi cũ.
+3. Nếu có **danh sách email Google-only trước `007` đã xác minh**, đối chiếu số dòng trước/sau bằng truy vấn đọc trước khi cập nhật (thay placeholder bằng danh sách đã xác minh):
+
+```sql
+-- 1) Đọc đối chiếu số dòng khớp trước khi cập nhật
+SELECT COUNT(*) AS matched_before
+FROM users
+WHERE role = 'CUSTOMER' AND password_login_enabled = 1
+  AND email IN ('google.only1@gmail.com', 'google.only2@gmail.com');
+
+-- 2) Backfill chỉ đúng các tài khoản Google-only đã xác minh
+UPDATE users
+SET password_login_enabled = 0
+WHERE role = 'CUSTOMER' AND password_login_enabled = 1
+  AND email IN ('google.only1@gmail.com', 'google.only2@gmail.com');
+
+-- 3) Đọc đối chiếu lại sau khi cập nhật
+SELECT COUNT(*) AS matched_after
+FROM users
+WHERE role = 'CUSTOMER' AND password_login_enabled = 0
+  AND email IN ('google.only1@gmail.com', 'google.only2@gmail.com');
+```
+
+**Cấu hình trong `.env.local` (không commit secret):**
+
+- `APP_BASE_URL`: origin tin cậy để tạo liên kết đặt lại (không lấy từ `Host` header; bắt buộc `https://` ở production).
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_REQUIRE_TLS`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`: thông tin máy chủ SMTP cho Nodemailer (`SMTP_REQUIRE_TLS` tự mặc định `true` cho host ngoài loopback trên cổng `587`).
+- `TRUST_PROXY`: để `0` mặc định; chỉ bật `1` khi chạy sau reverse proxy tin cậy để đọc IP giới hạn tần suất (`3` lần/email/15 phút, tối thiểu cách nhau `60` giây, `10` lần/IP/15 phút).
+
+Khi phát triển/kiểm thử cục bộ, trỏ `SMTP_HOST=127.0.0.1` tới Mailpit (ví dụ cổng `1025`, để trống `SMTP_USER`/`SMTP_PASS`, `SMTP_SECURE=false`) hoặc bộ thu SMTP cục bộ trong test, không gửi email thật. Để gửi mail thật, cần hoàn tất bước migration/backfill ở trên, cấu hình SMTP hợp lệ (`SMTP_SECURE=true` cổng `465` hoặc STARTTLS cổng `587` với `SMTP_REQUIRE_TLS=true`), `SMTP_FROM` đã xác minh và `APP_BASE_URL` HTTPS truy cập được.
+
 
 Backup logic dùng `npm run db:backup`; diễn tập với database thử dùng `npm run db:test:backup` và `npm run db:test:restore -- --input <file>`. Restore tự động chỉ nhận database `_test`/`_dev`. Hướng dẫn và kết luận production: [project-support/docs/production-readiness.md](project-support/docs/production-readiness.md).
 
@@ -136,6 +176,7 @@ Cấu trúc backend và cách áp dụng SOLID được mô tả tại [project-
 npm run typecheck
 npm run build
 ```
+
 
 Kiểm tra thủ công trên database thử: đăng nhập khách → chọn size/màu → thêm giỏ → điền giao hàng → chọn tiền mặt → xác nhận → đối chiếu tồn màu trong kho. Kiểm tra cả đơn thiếu tồn và gửi lại cùng mã. Chạy kiểm tra tự động bằng `npm test`. Kiểm tra dialog với Tab/Escape và màn hình 320px/768px/1024px/1440px.
 

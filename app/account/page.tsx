@@ -31,12 +31,17 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   useEffect(() => {
-    const queryError = new URLSearchParams(window.location.search).get("error");
+    const params = new URLSearchParams(window.location.search);
+    const queryError = params.get("error");
     if (queryError && googleErrorMessages[queryError]) {
       setError(googleErrorMessages[queryError]);
+    }
+    if (params.get("reset") === "success") {
+      setNotice("Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.");
     }
     const controller = new AbortController();
     fetch("/api/auth/session", { signal: controller.signal })
@@ -54,6 +59,7 @@ export default function AccountPage() {
   function chooseMode(nextMode: "login" | "register") {
     setMode(nextMode);
     setError("");
+    setNotice("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -65,6 +71,7 @@ export default function AccountPage() {
     }
     setSubmitting(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch(`/api/auth/${mode === "login" ? "login" : "register"}`, {
         method: "POST",
@@ -243,6 +250,18 @@ export default function AccountPage() {
                       aria-describedby={error ? "auth-error" : undefined}
                     />
                   </label>
+                )}
+                {mode === "login" && (
+                  <div className="auth-inline-row">
+                    <a className="auth-inline-link" href="/account/forgot-password">
+                      Quên mật khẩu?
+                    </a>
+                  </div>
+                )}
+                {notice && (
+                  <p className="auth-notice" role="status">
+                    {notice}
+                  </p>
                 )}
                 {error && (
                   <p className="form-error" id="auth-error" role="alert">
