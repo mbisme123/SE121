@@ -29,6 +29,8 @@ AGENTS.md
 !/project-support/tests/
 /project-support/tests/*
 !/project-support/tests/*.test.mjs
+!/project-support/self-healing/
+/project-support/self-healing-results/
 !/project-support/e2e/
 /project-support/e2e/*
 !/project-support/e2e/*.spec.ts
@@ -43,6 +45,7 @@ AGENTS.md
 !/project-support/docs/production-readiness.md
 !/project-support/docs/vnpay-sandbox.md
 !/project-support/docs/VNPAY-TEST-CASES.md
+!/project-support/docs/self-healing.md
 !/project-support/docs/verification/
 /project-support/docs/verification/*
 !/project-support/docs/verification/2026-10-30/

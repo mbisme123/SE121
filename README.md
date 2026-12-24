@@ -202,6 +202,7 @@ npm run typecheck
 npm run build
 ```
 
+Prototype self-healing locator cho Event: [hướng dẫn và cách chạy](project-support/docs/self-healing.md). `npm run test:self-healing` dùng fake LLM; `npm run demo:self-healing` gọi LLM thật khi đã cấu hình trong `.env.local`.
 
 Kiểm tra thủ công trên database thử: đăng nhập khách → chọn size/màu → thêm giỏ → điền giao hàng → chọn tiền mặt → xác nhận → đối chiếu tồn màu trong kho. Kiểm tra cả đơn thiếu tồn và gửi lại cùng mã. Chạy kiểm tra tự động bằng `npm test`. Kiểm tra dialog với Tab/Escape và màn hình 320px/768px/1024px/1440px.
 
