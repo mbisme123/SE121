@@ -94,6 +94,31 @@ WHERE role = 'CUSTOMER' AND password_login_enabled = 0
 
 Khi phát triển/kiểm thử cục bộ, trỏ `SMTP_HOST=127.0.0.1` tới Mailpit (ví dụ cổng `1025`, để trống `SMTP_USER`/`SMTP_PASS`, `SMTP_SECURE=false`) hoặc bộ thu SMTP cục bộ trong test, không gửi email thật. Để gửi mail thật, cần hoàn tất bước migration/backfill ở trên, cấu hình SMTP hợp lệ (`SMTP_SECURE=true` cổng `465` hoặc STARTTLS cổng `587` với `SMTP_REQUIRE_TLS=true`), `SMTP_FROM` đã xác minh và `APP_BASE_URL` HTTPS truy cập được.
 
+## Email xác nhận đơn hàng và vận chuyển (Outbox)
+
+Hệ thống tái sử dụng hạ tầng SMTP Nodemailer và bảng MySQL Transactional Outbox (`database/migrations/008_order_email_outbox.up.sql`, khóa duy nhất `(order_id, event_type)`) để gửi tối đa 2 mốc email tiếng Việt tới chủ đơn (`orders.user_id → users.email`) kèm nút **Xem lịch sử mua hàng** (`/account/orders` dựng từ `APP_BASE_URL` tin cậy):
+
+- **Đặt hàng COD** (`ORDER_CONFIRMED_COD`): ghi outbox cùng transaction khi tạo mới đơn COD lần đầu (`FORME – Đặt hàng thành công`).
+- **Chuyển khoản thành công** (`ORDER_PAID_TRANSFER`): ghi outbox cùng transaction khi đơn chuyển khoản lần đầu chuyển sang `PAID` (`FORME – Thanh toán thành công`). Đơn chuyển khoản chưa thanh toán, hết hạn hoặc bị hủy không nhận email mua hàng.
+- **Đang vận chuyển** (`ORDER_SHIPPING`): ghi outbox cùng transaction khi admin lần đầu chuyển đơn sang `SHIPPING` — áp dụng cho COD (`CONFIRMED → SHIPPING`), chuyển khoản mới (`PENDING + PAID → SHIPPING`) và chuyển khoản cũ (`CONFIRMED + PAID → SHIPPING`) (`FORME – Đơn hàng đang được vận chuyển`). Đơn cũ trước migration `008` không gửi bù email mua hàng, nhưng vẫn gửi khi phát sinh mốc vận chuyển mới.
+
+Khởi chạy tiến trình gửi email độc lập (quét mỗi 15 giây theo `ORDER_EMAIL_POLL_INTERVAL_MS`, không giữ transaction SQL qua SMTP, retry sau `1 / 5 / 15 / 60` phút rồi đánh dấu `FAILED`):
+
+```sh
+npm run worker:order-emails
+```
+
+Các lệnh vận hành khác:
+
+- Quét một lượt rồi thoát: `npm run worker:order-emails:once`
+- Xem số bản ghi theo trạng thái (`PENDING`/`PROCESSING`/`SENT`/`FAILED`): `npm run worker:order-emails -- --status`
+- Đưa bản ghi `FAILED` quay lại hàng đợi để gửi lại thủ công: `npm run worker:order-emails:retry-failed` (có thể lọc `-- --order-id <id>` hoặc `-- --event-type ORDER_SHIPPING`)
+
+**An toàn & phân biệt môi trường chạy worker:**
+
+- **Môi trường phát triển / vận hành (`forme_dev` hoặc DB thật dùng Gmail/SMTP thật)**: sau khi áp dụng migration `007` và `008`, cả ứng dụng (`npm run dev` / `npm start`) và worker độc lập (`npm run worker:order-emails`) đều tự nạp cùng `.env.local` (`DATABASE_URL`, `APP_BASE_URL`, `SMTP_*`), bảo đảm worker đọc đúng bảng `order_email_outbox` của ứng dụng và giữ nguyên luồng quên mật khẩu.
+- **Môi trường thử nghiệm & demo chuyển khoản (`npm run demo:vnpay` / `forme_test`)**: `demo:vnpay` chạy trên `TEST_DATABASE_URL` (`_test`) với `VNPAY_DEMO=1` và không tự khởi động worker gửi email đơn hàng. Khi chạy với database kết thúc `_test`, `NODE_ENV=test` hoặc `VNPAY_DEMO=1`, tầng gửi SMTP tự động chặn mọi `SMTP_HOST` ngoài loopback (`127.0.0.1`/`localhost`), kể cả khi `.env.local` đang cấu hình Gmail. Nếu muốn thử worker trên `forme_test`, cần chạy worker với `DATABASE_URL` trỏ sang `TEST_DATABASE_URL`, đặt `SMTP_HOST=127.0.0.1` + `SMTP_PORT=1025` (Mailpit/SMTP capture cục bộ) và xóa `SMTP_USER`/`SMTP_PASS`.
+- **Giới hạn giao nhận SMTP**: khóa duy nhất `(order_id, event_type)` và `FOR UPDATE SKIP LOCKED` ngăn gửi trùng do retry ứng dụng hoặc nhiều worker chạy song song; tuy nhiên giao nhận SMTP vẫn là *at-least-once* (nếu worker dừng sau khi máy chủ SMTP đã nhận thư nhưng trước khi ghi `SENT`, thư có thể được gửi lại sau khi hết lease). Mỗi thư gắn `Message-ID` ổn định theo `(order_id, event_type)` để hỗ trợ đối soát.
 
 Backup logic dùng `npm run db:backup`; diễn tập với database thử dùng `npm run db:test:backup` và `npm run db:test:restore -- --input <file>`. Restore tự động chỉ nhận database `_test`/`_dev`. Hướng dẫn và kết luận production: [project-support/docs/production-readiness.md](project-support/docs/production-readiness.md).
 

@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { getPool, withTransaction } from "./database.ts";
+import { enqueueOrderEmail } from "./order-email-outbox.ts";
 import { restoreOrderStock } from "./order-stock.ts";
 import type { OrderStatus } from "./order-lifecycle.ts";
 import { orderInteger } from "./orders.ts";
@@ -211,6 +212,7 @@ export const paymentRepository = {
           [now, now, DEMO_RESPONSE_CODES.PAID, attempt.id],
         );
         await db.execute("UPDATE orders SET payment_status = 'PAID', paid_at = ? WHERE id = ?", [now, order.id]);
+        await enqueueOrderEmail(db, { orderId: order.id, eventType: "ORDER_PAID_TRANSFER", now });
         return { kind: "completed", changed: true, status: statusView("PAID", orderStatus, now, DEMO_RESPONSE_CODES.PAID) };
       }
 

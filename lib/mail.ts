@@ -10,6 +10,14 @@ export type SmtpConfig = {
   auth?: { user: string; pass: string };
 };
 
+export type SmtpMessage = {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  messageId?: string;
+};
+
 export type PasswordResetEmailInput = {
   to: string;
   fullName: string;
@@ -30,6 +38,30 @@ export interface PasswordResetMailer {
 
 const CONTROL_CHARS = /[\r\n\0]/;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+export function isLoopbackSmtpHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.trim().toLowerCase());
+}
+
+function isTestOrDemoSmtpEnv(env: NodeJS.ProcessEnv): boolean {
+  if (env.NODE_ENV === "test" || env.VNPAY_DEMO === "1") return true;
+  if (!env.DATABASE_URL) return false;
+  try {
+    const dbName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1));
+    return dbName.endsWith("_test");
+  } catch {
+    return false;
+  }
+}
+
+export function assertSafeSmtpDeliveryTarget(
+  config: SmtpConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (isTestOrDemoSmtpEnv(env) && !isLoopbackSmtpHost(config.host)) {
+    throw new Error("External SMTP delivery is blocked in test or demo environments");
+  }
+}
 
 export function loadSmtpConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig | null {
   const rawHost = env.SMTP_HOST ?? "";
@@ -66,7 +98,7 @@ export function loadSmtpConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig
   else if (rawSecure === "false" || rawSecure === "0") secure = false;
   else if (rawSecure) throw new Error("Invalid SMTP_SECURE configuration");
 
-  const loopback = LOOPBACK_HOSTS.has(host.toLowerCase());
+  const loopback = isLoopbackSmtpHost(host);
   let requireTLS = !secure && !loopback;
   if (rawRequireTls === "true" || rawRequireTls === "1") requireTLS = true;
   else if (rawRequireTls === "false" || rawRequireTls === "0") requireTLS = false;
@@ -82,6 +114,58 @@ export function loadSmtpConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig
     from,
     ...(user ? { auth: { user, pass } } : {}),
   };
+}
+
+export function isSmtpConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  try {
+    const config = loadSmtpConfig(env);
+    if (!config) return false;
+    assertSafeSmtpDeliveryTarget(config, env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function extractSmtpFromDomain(from: string): string {
+  const match = from.match(/@([A-Za-z0-9.-]+)/);
+  return match?.[1]?.toLowerCase() || "forme.local";
+}
+
+export async function sendSmtpMessage(
+  message: SmtpMessage,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  assertSafeHeaderValue(message.to, "recipient");
+  assertSafeHeaderValue(message.subject, "subject");
+  if (message.messageId) assertSafeHeaderValue(message.messageId, "messageId");
+
+  const config = loadSmtpConfig(env);
+  if (!config) throw new Error("SMTP is not configured");
+  assertSafeSmtpDeliveryTarget(config, env);
+
+  const transport = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    requireTLS: config.requireTLS,
+    ...(config.auth ? { auth: config.auth } : {}),
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  try {
+    await transport.sendMail({
+      from: config.from,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      ...(message.messageId ? { messageId: message.messageId } : {}),
+    });
+  } finally {
+    transport.close();
+  }
 }
 
 export function buildPasswordResetEmail({
@@ -215,56 +299,26 @@ export function buildPasswordChangedNotificationEmail({
 export function createSmtpMailSender(
   envProvider: () => NodeJS.ProcessEnv = () => process.env,
 ): PasswordResetMailer {
-  async function send(message: { to: string; subject: string; text: string; html: string }) {
-    const config = loadSmtpConfig(envProvider());
-    if (!config) throw new Error("SMTP is not configured");
-    const transport = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      requireTLS: config.requireTLS,
-      ...(config.auth ? { auth: config.auth } : {}),
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 15_000,
-    });
-    try {
-      await transport.sendMail({
-        from: config.from,
-        to: message.to,
-        subject: message.subject,
-        text: message.text,
-        html: message.html,
-      });
-    } finally {
-      transport.close();
-    }
-  }
-
   return {
     isConfigured() {
-      try {
-        return loadSmtpConfig(envProvider()) !== null;
-      } catch {
-        return false;
-      }
+      return isSmtpConfigured(envProvider());
     },
     async sendPasswordReset(input) {
-      await send(buildPasswordResetEmail(input));
+      await sendSmtpMessage(buildPasswordResetEmail(input), envProvider());
     },
     async sendPasswordChanged(input) {
-      await send(buildPasswordChangedNotificationEmail(input));
+      await sendSmtpMessage(buildPasswordChangedNotificationEmail(input), envProvider());
     },
   };
 }
 
-function assertSafeHeaderValue(value: string, field: string) {
+export function assertSafeHeaderValue(value: string, field: string) {
   if (!value || CONTROL_CHARS.test(value)) {
     throw new Error(`Invalid email ${field}`);
   }
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

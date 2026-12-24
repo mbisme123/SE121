@@ -4,6 +4,7 @@ import { withTransaction } from "./database.ts";
 import { OrderConflict, PriceChangedError, orderInteger, type OrderReceipt } from "./orders.ts";
 import type { OrderRepository } from "./backend-contracts.ts";
 import { syncInventoryTotals } from "./inventory-repository.ts";
+import { enqueueOrderEmail } from "./order-email-outbox.ts";
 import { calculateSalePrice } from "./sale-events.ts";
 
 type ReceiptRow = RowDataPacket & Omit<OrderReceipt, "subtotal" | "shipping" | "total"> & { request_hash: string; subtotal: string; shipping: string; total: string };
@@ -83,6 +84,7 @@ export const orderRepository: OrderRepository = {
         await db.execute("INSERT INTO payment_attempts (id,order_id,provider,txn_ref,amount,status,payment_url,created_at,expires_at,updated_at) VALUES (?, ?, 'VNPAY', ?, ?, 'PENDING', ?, ?, ?, ?)", [randomUUID(), order.id, txnRef, order.total, paymentUrl, now, expiresAt, now]);
         return { order, replayed: false, payment };
       }
+      await enqueueOrderEmail(db, { orderId: order.id, eventType: "ORDER_CONFIRMED_COD", now });
       return { order, replayed: false };
     });
   },

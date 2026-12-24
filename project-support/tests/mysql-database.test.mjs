@@ -39,6 +39,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     "inventory_color_sizes",
     "inventory_colors",
     "login_attempts",
+    "order_email_outbox",
     "order_items",
     "order_lifecycle",
     "orders",
@@ -77,6 +78,7 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     { tableName: "admin_profiles", columnName: "user_id", referencedTableName: "users", deleteRule: "CASCADE" },
     { tableName: "inventory_color_sizes", columnName: "color_id", referencedTableName: "inventory_colors", deleteRule: "CASCADE" },
     { tableName: "inventory_colors", columnName: "inventory_id", referencedTableName: "inventory", deleteRule: "CASCADE" },
+    { tableName: "order_email_outbox", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
     { tableName: "order_items", columnName: "order_id", referencedTableName: "orders", deleteRule: "RESTRICT" },
     { tableName: "order_lifecycle", columnName: "order_id", referencedTableName: "orders", deleteRule: "CASCADE" },
     { tableName: "order_lifecycle", columnName: "updated_by", referencedTableName: "users", deleteRule: "RESTRICT" },
@@ -92,13 +94,16 @@ test("MySQL migration creates the current FORME schema and is repeatable", async
     SELECT table_name AS tableName, index_name AS indexName
     FROM information_schema.statistics
     WHERE table_schema = DATABASE()
-      AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_items_order', 'orders_customer_history', 'orders_history',
+      AND index_name IN ('sessions_user_id', 'inventory_colors_item', 'order_email_outbox_due', 'order_email_outbox_lease',
+        'order_items_order', 'orders_customer_history', 'orders_history',
         'password_reset_attempts_window', 'password_reset_tokens_expires', 'password_reset_tokens_user',
         'sale_event_products_product', 'sale_events_created', 'sale_events_schedule')
     GROUP BY table_name, index_name
     ORDER BY table_name, index_name`);
   assert.deepEqual(indexes, [
     { tableName: "inventory_colors", indexName: "inventory_colors_item" },
+    { tableName: "order_email_outbox", indexName: "order_email_outbox_due" },
+    { tableName: "order_email_outbox", indexName: "order_email_outbox_lease" },
     { tableName: "order_items", indexName: "order_items_order" },
     { tableName: "orders", indexName: "orders_customer_history" },
     { tableName: "orders", indexName: "orders_history" },
@@ -244,7 +249,7 @@ test("migration 006 safely drops legacy 005 VNPay operations tables and constrai
 test("MySQL down migration is restricted to an explicit test database", async () => {
   const pool = database.getPool();
   await database.runMigrations(pool);
-  const downMigrations = await Promise.all(["007_password_reset", "006_drop_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
+  const downMigrations = await Promise.all(["008_order_email_outbox", "007_password_reset", "006_drop_vnpay_operations", "004_vnpay_payments", "003_sale_events", "002_inventory_order", "001_initial"].map(async name => ({
     name,
     sql: await readFile(new URL(`../../database/migrations/${name}.down.sql`, import.meta.url), "utf8"),
   })));

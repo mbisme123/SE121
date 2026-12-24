@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { withTransaction } from "./database.ts";
+import { enqueueOrderEmail } from "./order-email-outbox.ts";
 import { restoreOrderStock } from "./order-stock.ts";
 import { decideOrderLifecycle, type OrderStatus, type OrderUpdate } from "./order-lifecycle.ts";
 import { orderInteger } from "./orders.ts";
@@ -27,16 +28,20 @@ export const orderLifecycleRepository = {
       }, actor.role, update);
       if (decision.kind === "unchanged") return true;
 
+      const updatedAt = Date.now();
       let note = rows[0]?.note ?? null;
       if (decision.kind === "recordPayment") {
-        await db.execute("UPDATE orders SET payment_status = 'PAID', paid_at = ? WHERE id = ?", [Date.now(), id]);
+        await db.execute("UPDATE orders SET payment_status = 'PAID', paid_at = ? WHERE id = ?", [updatedAt, id]);
       } else if (decision.restoreStock) {
         note = (await restoreOrderStock(db, id)).note;
       }
       await db.execute(`INSERT INTO order_lifecycle (order_id, status, updated_at, updated_by, updated_source, cancellation_note)
         VALUES (?, ?, ?, ?, 'USER', ?) ON DUPLICATE KEY UPDATE
         status = VALUES(status), updated_at = VALUES(updated_at),
-        updated_by = VALUES(updated_by), updated_source = VALUES(updated_source), cancellation_note = VALUES(cancellation_note)`, [id, decision.status, Date.now(), actor.id, note]);
+        updated_by = VALUES(updated_by), updated_source = VALUES(updated_source), cancellation_note = VALUES(cancellation_note)`, [id, decision.status, updatedAt, actor.id, note]);
+      if (decision.kind === "changeStatus" && decision.status === "SHIPPING") {
+        await enqueueOrderEmail(db, { orderId: id, eventType: "ORDER_SHIPPING", now: updatedAt });
+      }
       return true;
     });
   },

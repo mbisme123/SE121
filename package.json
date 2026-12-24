@@ -21,6 +21,9 @@
     "test:app": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs",
     "demo:vnpay": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs --vnpay-demo",
     "test:vnpay-demo": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/test-vnpay-demo.mjs",
+    "worker:order-emails": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs",
+    "worker:order-emails:once": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs --once",
+    "worker:order-emails:retry-failed": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs --retry-failed",
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test --test-concurrency=1 project-support/tests/*.test.mjs",
     "test:e2e": "playwright test --config project-support/playwright.config.ts"
