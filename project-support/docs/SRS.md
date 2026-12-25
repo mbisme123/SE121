@@ -2,7 +2,7 @@
 
 **Website cửa hàng quần áo FORME**
 
-Đồ án SE102 · Phiên bản SRS 1.6 · Ngày đối chiếu 22/11/2026
+Đồ án SE102 · Phiên bản SRS 1.7 · Ngày đối chiếu 25/12/2026
 
 Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy tắc nghiệp vụ, dữ liệu và điều kiện nghiệm thu của website FORME. Hệ thống hỗ trợ khách chọn quần áo theo màu và kích cỡ, đặt hàng thanh toán tiền mặt khi nhận hàng, tra cứu lịch sử mua hàng; quản trị viên quản lý kho, tạo tài khoản và xem báo cáo bán hàng. Phiên bản 1.1 bổ sung yêu cầu Event giảm giá theo từng sản phẩm, banner và luồng xác nhận giá ưu đãi. Tài liệu dùng làm căn cứ đối chiếu giữa yêu cầu đồ án, thiết kế, triển khai và kiểm thử.
 
@@ -16,10 +16,10 @@ Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy t�
 
 Đây là **nguồn yêu cầu chuẩn hiện hành**, hợp nhất nguyên nội dung bản tổng hợp 1.1 ngày 15/10/2026 và bổ sung truy vết yêu cầu báo cáo đã có trong SPEC-sales-reports.md. Các SPEC ở thư mục gốc và bản tổng hợp cũ là nguồn lịch sử, không phải nguồn kết quả nghiệm thu. Giữ nguyên các ID FR/NFR/BR/UC/AC của bản tổng hợp 1.1.
 
-- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%, vòng đời COD tối thiểu, Event giảm giá và nền dữ liệu MySQL 8. SRS 1.6 là chuẩn tham chiếu thống nhất; trạng thái kiểm chứng chi tiết nằm trong ma trận truy vết.
+- **Đã xác nhận:** phạm vi lịch sử/báo cáo/PDF, doanh thu theo đơn đặt, giá vốn quy ước 60%, vòng đời COD tối thiểu, Event giảm giá và nền dữ liệu MySQL 8. SRS 1.7 là chuẩn tham chiếu thống nhất; trạng thái kiểm chứng chi tiết nằm trong ma trận truy vết.
 - **Implementation status:** Observed = tìm thấy xử lý trong code hiện hành; Partial = còn điều kiện chưa kiểm chứng; Not implemented = chưa có module đáp ứng. Có code không đồng nghĩa đạt nghiệm thu.
 - **Verification status:** xem [ma trận truy vết](REQUIREMENTS-TRACEABILITY.md), [testcase](TEST-CASES.md) và [RUN-20261030-MYSQL](verification/2026-10-30/RUN-20261030-MYSQL/run-summary.md). Pass chỉ áp dụng assertions và môi trường đã ghi trong bằng chứng.
-- SRS này ưu tiên khi có mâu thuẫn với tài liệu cũ. Bản DOCX dac-ta-yeu-cau-phan-mem-forme.docx là **bản xuất cũ**, không đồng bộ SRS 1.6; không chỉnh/tái xuất lần này.
+- SRS này ưu tiên khi có mâu thuẫn với tài liệu cũ. Bản DOCX dac-ta-yeu-cau-phan-mem-forme.docx là **bản xuất cũ**, thuộc phiên bản 1.1. [Bản Word hiện trạng](SRS-FORME-2.3.docx) được xuất từ [SRS hiện trạng](SRS-HIEN-TRANG.md).
 - Không đặt SLA/ngưỡng coverage. QA 20/10 và các RUN trước ngày 30/10 là Historical. Chromium đã chạy; Firefox, WebKit và kiểm tra trực quan PDF chưa chạy trong RUN MySQL.
 
 | Phân hệ | Implementation status 30/10 | Code đối chiếu | Verification |
@@ -55,7 +55,9 @@ Phạm vi bổ sung là Event giảm giá theo đặc tả ngày 15/10/2026. Ph�
 
 Event không bao gồm voucher, cộng dồn giảm cho cùng sản phẩm, lịch lặp, giới hạn lượt dùng, giảm số tiền cố định hoặc phần trăm riêng theo màu/size. Không lưu giá gốc hay thông tin Event vào dòng đơn và không có báo cáo hiệu quả riêng theo Event trong phạm vi tối thiểu.
 
-Không thuộc phạm vi: thanh toán trực tuyến; kết nối đơn vị vận chuyển; sửa nội dung đơn sau đặt, trả hàng và hoàn tiền; hủy/hoàn tồn/xác nhận giao hàng và thu COD chỉ trong vòng đời tối thiểu FR-ORD-08–10; mã giảm giá; đánh giá; danh sách yêu thích; quên hoặc đổi mật khẩu; xác minh email; sửa hồ sơ; danh sách quản lý tài khoản; tính giá mua thực tế và lợi nhuận ròng. Nhãn giao diện “Thêm nhân viên” không tạo một vai trò nhân viên độc lập.
+Phạm vi hiện hành bổ sung đăng nhập Google, đặt lại mật khẩu, chuyển khoản giả lập, thông báo email đơn hàng và phép đo self-healing tại mục 12.6.
+
+Không thuộc phạm vi: thanh toán trực tuyến thật; kết nối đơn vị vận chuyển; sửa nội dung đơn sau đặt, trả hàng và hoàn tiền; hủy/hoàn tồn/xác nhận giao hàng và thu COD chỉ trong vòng đời tối thiểu FR-ORD-08–10; mã giảm giá; đánh giá; danh sách yêu thích; đổi mật khẩu trong hồ sơ; xác minh email; sửa hồ sơ; danh sách quản lý tài khoản; tính giá mua thực tế và lợi nhuận ròng. Nhãn giao diện “Thêm nhân viên” không tạo một vai trò nhân viên độc lập.
 
 ### 1.4 Thuật ngữ và quy ước
 
@@ -348,7 +350,7 @@ Ràng buộc Event được nêu tại FR-EVT-02–03, FR-EVT-13 và mục 7.4. 
 
 **BR-09.** Event chỉ có hiệu lực khi bật và startsAt <= now < endsAt. Lịch Event là thời điểm cụ thể, không áp dụng quy tắc tự lấy hết ngày cuối như bộ lọc báo cáo. Một lần xử lý dùng chung một giờ máy chủ; hiển thị và diễn giải giờ nhập theo UTC+7.
 
-**BR-10.** Với cùng sản phẩm, hai Event bật xung đột khi startsAt của mỗi khoảng nhỏ hơn endsAt của khoảng kia. Không cộng dồn phần trăm; bật lại Event phải kiểm tra như tạo hoặc sửa.
+**BR-10.** Với cùng sản phẩm, hai Event bật trùng lịch khi startsAt của mỗi khoảng nhỏ hơn endsAt của khoảng kia. Bật lại Event có cùng quy tắc cảnh báo như tạo hoặc sửa. Áp dụng ưu đãi theo FR-EVT-05.
 
 **BR-11.** Giá giảm tính theo đơn vị, làm tròn VNĐ và tối thiểu 1đ. Giảm không thực sự thấp hơn giá gốc sau làm tròn thì không gắn nhãn. Tiền hàng, phí theo ngưỡng 699.000đ, doanh thu và giá vốn đều dựa giá thực bán sau giảm.
 
@@ -384,7 +386,7 @@ Ví dụ Event: giá kho 200.000đ, giảm 25% thì giá thực bán 150.000đ. 
 
 **BR-17.** Đơn hủy giữ lịch sử nhưng không đóng góp báo cáo bán hàng. Ghi nhận theo ngày tạo của đơn còn hiệu lực; không đổi thành báo cáo tiền thu.
 
-**BR-18.** Event rỗng do xóa sản phẩm cuối không tạo ưu đãi hoặc banner dù enabled đang true; cho phép xem, lưu cấu hình để tắt với products rỗng, hoặc xóa. Bật/lưu enabled=true yêu cầu ít nhất một sản phẩm hợp lệ. Các quy tắc giá/không chồng lịch vẫn giữ.
+**BR-18.** Event rỗng do xóa sản phẩm cuối không tạo ưu đãi hoặc banner dù enabled đang true; cho phép xem, lưu cấu hình để tắt với products rỗng, hoặc xóa. Bật/lưu enabled=true yêu cầu ít nhất một sản phẩm hợp lệ. Áp dụng quy tắc ưu tiên giá và cảnh báo trùng lịch theo FR-EVT-05.
 
 ## 5 Đặc tả ca sử dụng
 
@@ -625,7 +627,7 @@ Một user có nhiều sessions và nhiều orders; user quản trị có thể 
 
 - Các bảng MySQL dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint; các định danh/idempotency dùng collation nhị phân. Email duy nhất dùng collation không phân biệt hoa thường; cặp user_id và idempotency_key trong orders duy nhất.
 - Tồn và ngưỡng không âm; số lượng mua từ 1 tới 10; đơn giá dương; subtotal dương; shipping không âm; total bằng subtotal cộng shipping.
-- orders lưu CASH hoặc VNPAY cùng payment_status và paid_at. COD chỉ chuyển PAID khi admin xác nhận sau giao; VNPay chỉ chuyển PAID khi IPN hợp lệ. Vòng đời giao hàng vẫn độc lập với thanh toán.
+- orders lưu CASH hoặc VNPAY cùng payment_status và paid_at. COD chỉ chuyển PAID khi admin xác nhận sau giao; chuyển khoản giả lập chỉ chuyển PAID khi chủ đơn xác nhận hợp lệ trong hạn trên trang demo. Vòng đời giao hàng vẫn độc lập với thanh toán.
 - Timestamp lưu epoch milliseconds. DTO API dùng camelCase; cột cơ sở dữ liệu dùng snake_case.
 - Xóa hàng kéo theo màu và size, không kéo theo dòng đơn; khóa ngoại user_id của đơn không thiết lập xóa đơn dây chuyền.
 - Index phục vụ phiên theo người dùng, màu theo hàng, dòng theo đơn và lịch sử theo user_id, created_at, id hoặc created_at, id.
@@ -652,7 +654,7 @@ Các bảng và trường trao đổi dưới đây là schema và hợp đồng
 | sale_events | id khóa chính; title; description; starts_at; ends_at; enabled thuộc 0/1; banner BLOB; created_at; CHECK starts_at < ends_at |
 | sale_event_products | Khóa chính ghép event_id và product_id; event_id tham chiếu sale_events, product_id tham chiếu inventory, đều ON DELETE CASCADE; discount_percent nguyên 1–99 |
 
-Hai bảng đề xuất dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint theo quy ước schema MySQL hiện hành; thêm index theo sản phẩm và Event để đọc giá, kiểm tra trùng. Một Event có nhiều sản phẩm, một sản phẩm có thể thuộc nhiều Event ở các khoảng không xung đột khi bật. Migration không thay dữ liệu giá, tồn hay nội dung đơn cũ. Trạng thái Event được suy ra, không lưu cột tự cập nhật.
+Hai bảng đề xuất dùng InnoDB, `utf8mb4`, khóa ngoại và CHECK constraint theo quy ước schema MySQL hiện hành; thêm index theo sản phẩm và Event để đọc giá, kiểm tra trùng. Một Event có nhiều sản phẩm, một sản phẩm có thể thuộc nhiều Event đang bật và trùng lịch theo FR-EVT-05. Migration không thay dữ liệu giá, tồn hay nội dung đơn cũ. Trạng thái Event được suy ra, không lưu cột tự cập nhật.
 
 **DTO Event quản trị:** id, title, description, startsAt, endsAt, enabled, products, bannerUrl và trạng thái suy ra; products gồm productId, discountPercent. Danh sách có events, total, page, totalPages, serverTime; không có BLOB banner trong JSON.
 
@@ -878,7 +880,7 @@ Phần Event có fixture và kiểm tra tự động cho AC-26–38: clock truy�
 - Chỉ hỗ trợ COD và vòng đời tối thiểu FR-ORD-08–10; chưa sửa nội dung đơn sau đặt, trả hàng/hoàn tiền hoặc tích hợp vận chuyển.
 - Báo cáo ghi nhận theo thời điểm đặt, loại đơn đã hủy, vẫn gồm đơn chưa thu; không đồng nghĩa tiền đã thu. Giá vốn là quy ước60% giá bán snapshot.
 - Giỏ theo tài khoản thuộc trình duyệt; recovery thuộc phiên tab, chưa đồng bộ thiết bị và không bảo đảm sau đóng tab/xóa dữ liệu phiên.
-- Chỉ CUSTOMER/ADMIN; chưa có quyền nhân viên riêng, phục hồi mật khẩu hoặc quản lý vòng đời tài khoản.
+- Chỉ CUSTOMER/ADMIN; chưa có quyền nhân viên riêng hoặc quản lý vòng đời tài khoản. Khôi phục mật khẩu cho khách hàng được mô tả ở FR-ID-07.
 - Event đã triển khai; Event rỗng, giá hiệu lực, banner, lịch, quyền quản trị và xác nhận lại giá có kiểm thử Node/MySQL và Chromium.
 
 ### 10.2 Giới hạn kỹ thuật
@@ -904,7 +906,7 @@ Phần Event có fixture và kiểm tra tự động cho AC-26–38: clock truy�
 | REF-10 | SPEC-sale-events.md | Nguồn thiết kế lịch sử cho quản trị Event, lịch, ảnh, phần trăm theo sản phẩm, giá hiệu lực và checkout đã triển khai |
 | REF-11 | database/migrations; compose.yaml; project-support/docs/test-database.md; docs/superpowers/specs/2026-10-29-mysql-cutover-design.md | Schema MySQL, môi trường local/test, quy tắc migration, seed/reset và quyết định cutover |
 
-Nền tài liệu 1.1 được giữ trong SRS 1.6, áp dụng cho ứng dụng FORME 0.1.0 và phạm vi Event đề xuất trong đồ án SE102. Thay đổi phương thức thanh toán, vai trò, vòng đời đơn, phí giao hàng, cơ chế ưu đãi, nền dữ liệu hoặc cách tính giá vốn cần được phản ánh vào các yêu cầu và ca kiểm tra liên quan.
+Nền tài liệu 1.1 được giữ trong SRS 1.7, áp dụng cho ứng dụng FORME 0.1.0 và phạm vi Event đề xuất trong đồ án SE102. Thay đổi phương thức thanh toán, vai trò, vòng đời đơn, phí giao hàng, cơ chế ưu đãi, nền dữ liệu hoặc cách tính giá vốn cần được phản ánh vào các yêu cầu và ca kiểm tra liên quan.
 
 ## 12 Nguồn và điểm còn mở
 
@@ -944,7 +946,9 @@ Runtime, repository, seed/reset và kiểm thử hiện hành dùng MySQL 8 qua 
 
 RUN-20261122-HARDENING ghi nhận fixture `forme_test`, bộ Node/MySQL tests, typecheck, production build và 33/33 Playwright Chromium đều đạt trên Next.js 16.4.6; npm audit không còn advisory. Backup safety và vòng backup/restore 12 bảng đã Pass trên database thử. Kết quả chứng minh môi trường local/test; chưa chứng minh backup/PITR do hạ tầng production quản lý, tải lớn hoặc Firefox/WebKit.
 
-### 12.5 Thanh toán VNPay Sandbox
+### 12.5 Thanh toán VNPay Sandbox trong các bản trước
+
+Các yêu cầu FR-PAY-01–07 dưới đây ghi lại phạm vi Sandbox cũ. Yêu cầu thanh toán đang áp dụng nằm ở mục 12.6.
 
 - **FR-PAY-01:** Checkout cho CUSTOMER chọn COD hoặc VNPay Sandbox; giá, phí và tồn được máy chủ tính. Đơn VNPay và attempt giữ tồn trong cùng transaction; retry cùng mã và payload trả lại cùng URL đã lưu.
 - **FR-PAY-02:** Chỉ IPN VNPay có chữ ký, merchant, số tiền và mã giao dịch hợp lệ được ghi PAID. Return chỉ đọc; ID giao dịch và trạng thái chỉ trả cho chủ đơn.
@@ -955,3 +959,12 @@ RUN-20261122-HARDENING ghi nhận fixture `forme_test`, bộ Node/MySQL tests, t
 - **FR-PAY-07:** ADMIN xem và lọc hàng đợi REVIEW_REQUIRED, chi tiết sản phẩm và lịch sử đối soát; giải quyết bằng `NO_CHARGE_CONFIRMED` hoặc `SANDBOX_REFUND_RECORDED` cùng mã hồ sơ không chứa PII. Actor lấy từ session, thao tác lặp cùng dữ liệu không hoàn tồn hai lần. Kết quả hoàn tiền chỉ là ghi nhận thao tác bên ngoài Sandbox.
 
 Sandbox thật và HTTPS tunnel cần người vận hành cung cấp; chưa có refund hoặc nghiệm thu nhận tiền production. Hướng dẫn: [vnpay-sandbox.md](vnpay-sandbox.md).
+
+### 12.6 Hiện trạng trên w4t10 tại commit 6f83ca9
+
+- **FR-ID-06 Đăng nhập Google.** Khi OAuth được cấu hình, khách có thể dùng Gmail đã xác minh. Email trùng liên kết với tài khoản hiện có và giữ vai trò. Tài khoản tạo mới qua Google có vai trò CUSTOMER.
+- **FR-ID-07 Đặt lại mật khẩu.** CUSTOMER bật đăng nhập bằng mật khẩu có thể nhận link SMTP dùng một lần, hết hạn sau 15 phút. Đặt lại thành công thu hồi các phiên hiện có. Luồng này loại trừ ADMIN và tài khoản chỉ dùng Google.
+- **FR-PAY-08 Chuyển khoản giả lập.** Chỉ bật với `VNPAY_DEMO=1` và MySQL loopback có tên kết thúc bằng `_test`. Khách xem QR minh họa, bấm xác nhận hoặc hủy trực tiếp trên localhost. Sau 5 phút, đơn chờ hết hạn; tiến trình demo xử lý hết hạn và hoàn tồn kể cả khi tab đã đóng. Chủ đơn được xác thực và các cập nhật lặp không hoàn tồn hai lần. Trang hiển thị kết quả cuối rồi tự về trang chủ sau 5 giây. Không có tích hợp ngân hàng thật trong luồng này.
+- **FR-ORD-11 Vòng đời đơn chuyển khoản.** Đơn chuyển khoản cần PAID trước khi ADMIN đưa vào giao hàng. Đơn PENDING đã PAID đi thẳng đến SHIPPING; đơn cũ CONFIRMED đã PAID vẫn có thể chuyển SHIPPING. Quy tắc thu COD áp dụng riêng cho CASH.
+- **FR-ORD-12 Email đơn hàng.** Hệ thống ghi outbox cùng transaction ở mốc tạo đơn COD, chuyển khoản lần đầu PAID hoặc chuyển đơn lần đầu sang SHIPPING. Worker gửi SMTP và dùng thông tin chủ đơn. Khóa theo đơn và loại sự kiện ngăn enqueue trùng.
+- **Kiểm thử self-healing.** Self-healing thuộc bộ Playwright thử nghiệm. Phương pháp, số liệu và giới hạn được ghi trong [báo cáo vòng đầu](self-healing-comparison.md) và [báo cáo vòng ca khó](self-healing-comparison-hard.md).

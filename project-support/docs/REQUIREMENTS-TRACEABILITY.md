@@ -1,6 +1,6 @@
 # Truy vết yêu cầu → testcase → kết quả FORME
 
-Cập nhật 22/11/2026 · Nguồn chuẩn: [SRS 1.6](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
+Mốc bằng chứng 22/11/2026 · Nguồn chuẩn hiện hành: [SRS 1.7](SRS.md) · [Given/When/Then](TEST-CASES.md). Đây là bản theo dõi, không phải giấy phê duyệt nghiệp vụ.
 
 ## Quy ước
 
@@ -35,7 +35,7 @@ Mỗi TC tự động dưới đây đã Pass trong RUN02 theo đúng assertions
 | TC-227 · FR-EVT-02–03 · AC-27 | `sale event domain normalizes create input and requires complete replace input`; `sale event domain rejects invalid text, time, products and enabled empty events` | Pass |
 | TC-228 · FR-EVT-13–14 · AC-28 | `sale event banner encoding reuses image validation with a configurable bounding box`; `sale event repository rejects missing products and rolls back failed child writes`; admin API multipart tests | Pass |
 | TC-229 · FR-EVT-04,10 · BR-09 · AC-29 | `sale event pricing uses half-open clock boundaries and per-product discounts`; `public sale event banner is available only while the event has a published real discount` | Pass |
-| TC-230 · FR-EVT-05 · BR-10 · AC-30 | `sale event repository allows adjacent schedules and rejects stable overlap IDs`; `sale event concurrency serializes competing enabled schedules for one product` | Pass |
+| TC-230 · FR-EVT-05 · BR-10 · AC-30 | `sale event repository allows adjacent schedules and rejects stable overlap IDs`; `sale event concurrency serializes competing enabled schedules for one product` | Pass (bản cũ) |
 | TC-231 · FR-EVT-06–07 · BR-11 · AC-31 | pricing/domain/catalog tests; card/cart prices in `Event hiển thị banner, giá giảm và bộ lọc URL phục hồi bằng Back/Forward` | Pass |
 | TC-232 · FR-EVT-10–11 · AC-32 | `Event hiển thị banner, giá giảm và bộ lọc URL phục hồi bằng Back/Forward`; URL state asserts product/empty UI and sale links on home/cart/account/mobile | Pass (Chromium) |
 | TC-233 · FR-EVT-09 · AC-33 | `price changed rejects atomically while correct and legacy callers use server sale prices`; `PRICE_CHANGED giữ form, gửi expectedUnitPrice và dùng mã mới sau refresh` | Pass |
@@ -215,7 +215,7 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | FR-EVT-02 | AC-27 → TC-227 | RUN-SALE TC-227 | Observed | Verified | Validation cấu hình Pass |
 | FR-EVT-03 | AC-27 → TC-227, AC-37 → TC-237 | RUN-SALE TC-227,237 | Observed | Verified | Products/discount/cascade Pass |
 | FR-EVT-04 | AC-29 → TC-229 | RUN-SALE TC-229 | Observed | Verified | Half-open time/status Pass |
-| FR-EVT-05 | AC-30 → TC-230 | RUN-SALE TC-230 | Observed | Verified | Overlap và concurrency Pass |
+| FR-EVT-05 | AC-30 | RUN-SALE TC-230 áp dụng cho bản cũ | Observed | Baseline cũ | Mã hiện hành cho phép lưu kèm cảnh báo và chọn mức giảm cao nhất. Xem sale-events.test.mjs và sale-event-pricing.test.mjs. |
 | FR-EVT-06 | AC-31 → TC-231 | RUN-SALE TC-231 | Observed | Verified | Integer pricing Pass |
 | FR-EVT-07 | AC-31 → TC-231 | RUN-SALE TC-231 | Observed | Verified | Catalog/cart contract Pass |
 | FR-EVT-08 | AC-34 → TC-234, AC-35 → TC-235, AC-36 → TC-236 | RUN-SALE TC-234–236 | Observed | Verified | Transaction, snapshot, report/PDF Pass |
@@ -284,7 +284,7 @@ Mỗi dòng liệt kê TC tự động (bằng chứng chi tiết bảng dưới
 | AC-27 | FR-EVT-02–03; UC-15 | RUN-SALE TC-227 | TC-227 Pass | Observed | Verified | Boundary validation Pass |
 | AC-28 | FR-EVT-13–14; UC-15 | RUN-SALE TC-228 | TC-228 Pass | Observed | Verified | Image/atomic rollback Pass |
 | AC-29 | FR-EVT-04,10; BR-09 | RUN-SALE TC-229 | TC-229 Pass | Observed | Verified | Time/status/banner Pass |
-| AC-30 | FR-EVT-05; UC-15–16 | RUN-SALE TC-230 | TC-230 Pass | Observed | Verified | Overlap/concurrency Pass |
+| AC-30 | FR-EVT-05; UC-15–16 | RUN-SALE TC-230 áp dụng cho bản cũ | TC-230 lịch sử | Observed | Baseline cũ | Hành vi hiện hành được mô tả ở FR-EVT-05. |
 | AC-31 | FR-EVT-06–07; UC-17 | RUN-SALE TC-231 | TC-231 Pass | Observed | Verified | Pricing/display/sort Pass |
 | AC-32 | FR-EVT-10–11; UC-17 | RUN-SALE TC-232 | TC-232 Pass | Observed | Verified | Chromium navigation/URL/UI Pass |
 | AC-33 | FR-EVT-09; UC-18 | RUN-SALE TC-233 | TC-233 Pass | Observed | Verified | Atomic PRICE_CHANGED + client refresh Pass |
