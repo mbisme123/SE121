@@ -5,13 +5,14 @@ const price = '140.000 ₫';
 const button = '<a class="event-link" href="#event-b">Xem ưu đãi</a>';
 const product = '<article class="product">Áo Basic <strong class="sale-price">140.000 ₫</strong></article>';
 
-type Scenario = {
+export type Scenario = {
   id: string;
   html: string;
   request: Omit<HealingRequest, 'testId'>;
   mutation: 'class' | 'tag' | 'layout' | 'label' | 'delete';
   result: string;
   wrongPrice?: boolean;
+  removeScope?: boolean;
 };
 
 const priceRequest = {
@@ -40,9 +41,14 @@ export const scenarios: Scenario[] = [
 ];
 
 export async function mutate(page: Page, original: ElementHandle<Element>, scenario: Scenario) {
-  const next = await page.evaluateHandle(({ element, mutation, wrongPrice }) => {
+  const next = await page.evaluateHandle(({ element, mutation, wrongPrice, removedScope }) => {
     if (wrongPrice) element.textContent = '160.000 ₫';
-    if (mutation === 'delete') { element.remove(); return null; }
+    if (mutation === 'delete') {
+      const removed = removedScope ? element.closest(removedScope) : element;
+      if (!removed) throw new Error('Missing scope in deletion fixture');
+      removed.remove();
+      return null;
+    }
     if (mutation === 'class') element.className = element.tagName === 'A' ? 'event-cta' : 'deal-price';
     if (mutation === 'tag') {
       const replacement = document.createElement('span');
@@ -59,6 +65,7 @@ export async function mutate(page: Page, original: ElementHandle<Element>, scena
     }
     if (mutation === 'label') element.textContent = 'Khám phá ưu đãi';
     return element;
-  }, { element: original, mutation: scenario.mutation, wrongPrice: scenario.wrongPrice });
+  }, { element: original, mutation: scenario.mutation, wrongPrice: scenario.wrongPrice,
+    removedScope: scenario.removeScope ? scenario.request.scopeLocator : undefined });
   return next;
 }

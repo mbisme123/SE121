@@ -1,5 +1,5 @@
 import { chromium, type Page } from '@playwright/test';
-import { appendFileSync, closeSync, mkdirSync, openSync } from 'node:fs';
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadSelfHealingConfig } from '../config.ts';
 import { clearCandidateMarkers, extractCandidates } from '../candidate-extractor.ts';
@@ -7,16 +7,19 @@ import { HealingError } from '../errors.ts';
 import { FakeLlmClient, OpenAiCompatibleLlmClient } from '../llm-client.ts';
 import { validateHealingDecision } from '../locator-validator.ts';
 import { mutate, scenarios } from './fixtures.ts';
+import { hardScenarios } from './hard-fixtures.ts';
 import { ruleDecision } from './rules.ts';
 
 const arms = ['A', 'B', 'C', 'D'] as const;
 const limit = 70;
 const threshold = 0.8;
 const phase = process.argv[2];
-if (process.argv.length !== 3 || !['check', 'pilot', 'measure'].includes(phase)) {
-  throw new Error('Choose check, pilot or measure explicitly.');
+const resume = phase === 'measure-hard' && process.argv[3] === '--resume';
+if (process.argv.length !== (resume ? 4 : 3) ||
+  !['check', 'pilot', 'measure', 'check-hard', 'measure-hard'].includes(phase)) {
+  throw new Error('Choose check, pilot, measure, check-hard, measure-hard or measure-hard --resume.');
 }
-const fake = phase === 'check';
+const fake = phase === 'check' || phase === 'check-hard';
 const config = fake ? null : loadSelfHealingConfig({ ...process.env, SELF_HEALING_MODE: 'heal' });
 const resultDirectory = 'project-support/self-healing/benchmark/results';
 const ledger = '.tmp/self-healing-benchmark-budget';
@@ -147,6 +150,7 @@ async function assess(page: Page, scenario: typeof scenarios[number], repeat: nu
   await truth.dispose();
   await origin.dispose();
   return { phase, scenario: scenario.id, repeat, slot, model: config?.model ?? null,
+    ...(phase.endsWith('-hard') ? { targetMissing, wrongPrice: Boolean(scenario.wrongPrice) } : {}),
     tokens: decision?.tokens ?? reportedTokens, timeoutMs: config?.timeoutMs ?? null, llmError,
     transport: llmError === 'LLM_TIMEOUT' ? null : transport,
     response: decision ? { selection: cId ? selectedIds[2] && extraction.candidates.findIndex(candidate => candidate.id === cId) + 1 : null,
@@ -158,22 +162,56 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const output = join(resultDirectory, phase + '.jsonl');
-  if (!fake) {
+  if (!fake && !resume) {
     mkdirSync(resultDirectory, { recursive: true });
     closeSync(openSync(output, 'wx'));
   }
-  const first = new Map();
-  const cases = phase === 'pilot' ? [scenarios[0], scenarios[7]] : scenarios;
-  const repeats = phase === 'measure' ? 5 : phase === 'pilot' ? 1 : 2;
+  const first = new Map<string, string>();
+  const completed = new Set<string>();
+  const cases = phase.endsWith('-hard') ? hardScenarios
+    : phase === 'pilot' ? [scenarios[0], scenarios[7]] : scenarios;
+  const repeats = fake ? 2 : phase === 'pilot' ? 1 : 5;
+  function checkDeterminism(row: Awaited<ReturnType<typeof assess>>) {
+    const deterministic = JSON.stringify(row.outcomes.slice(0, 2).map(({ ms, ...outcome }) => outcome));
+    if (first.has(row.scenario) && first.get(row.scenario) !== deterministic) {
+      throw new Error('A or B changed on identical fixtures: ' + row.scenario);
+    }
+    first.set(row.scenario, deterministic);
+  }
+  if (resume) {
+    const previous = readFileSync(output, 'utf8');
+    if (!previous.endsWith('\n')) throw new Error('The existing JSONL must end with a complete line.');
+    const slots = new Set<number>();
+    for (const line of previous.trimEnd().split('\n')) {
+      const row = JSON.parse(line) as Awaited<ReturnType<typeof assess>>;
+      const key = row.scenario + ':' + row.repeat;
+      const slot = row.slot;
+      if (row.phase !== phase || row.model !== config?.model || row.timeoutMs !== config?.timeoutMs ||
+        !cases.some(item => item.id === row.scenario) || !Number.isInteger(row.repeat) ||
+        row.repeat < 1 || row.repeat > repeats || completed.has(key) ||
+        slot === null || !Number.isInteger(slot) || slot < 1 || slot > limit || slots.has(slot) ||
+        row.outcomes?.map(outcome => outcome.arm).join('') !== arms.join('')) {
+        throw new Error('Cannot resume because an existing measurement is inconsistent.');
+      }
+      readFileSync(join(ledger, String(slot)));
+      slots.add(slot);
+      completed.add(key);
+      checkDeterminism(row);
+    }
+    console.log('Resuming', completed.size, 'recorded measurements.');
+  }
   for (let repeat = 1; repeat <= repeats; repeat++) {
     for (const scenario of cases) {
+      if (completed.has(scenario.id + ':' + repeat)) continue;
       const row = await assess(page, scenario, repeat);
-      if (!fake) appendFileSync(output, JSON.stringify(row) + '\n');
-      const deterministic = JSON.stringify(row.outcomes.slice(0, 2).map(({ ms, ...outcome }) => outcome));
-      if (first.has(scenario.id) && first.get(scenario.id) !== deterministic) {
-        throw new Error('A or B changed on identical fixtures: ' + scenario.id);
+      if (phase === 'check-hard' && scenario.id === 'deleted-with-noise') {
+        const [, , c, d] = row.outcomes;
+        if (c.outcome !== 'wrong' || !c.falsePass || d.outcome !== 'correct_refusal' || d.error !== 'SCOPE_MISMATCH') {
+          throw new Error('Hard offline control did not reproduce the expected scope rejection.');
+        }
       }
-      first.set(scenario.id, deterministic);
+      if (!fake) appendFileSync(output, JSON.stringify(resume ? { ...row, resumed: true } : row) + '\n');
+      checkDeterminism(row);
       console.log(phase, scenario.id, repeat, row.slot ?? '-', row.llmError ?? 'OK');
     }
   }
