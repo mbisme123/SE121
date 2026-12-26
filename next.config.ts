@@ -6,7 +6,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: https://images.unsplash.com",
+  "img-src 'self' data: blob: https://images.unsplash.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

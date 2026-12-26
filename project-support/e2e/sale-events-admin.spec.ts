@@ -55,7 +55,10 @@ test("ADMIN tạo, xem giá, sửa trạng thái và xóa Event", async ({ page,
     mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
   });
-  await expect(dialog.getByRole("img", { name: "Xem trước banner Event" })).toBeVisible();
+  const bannerPreview = dialog.getByRole("img", { name: "Xem trước banner Event" });
+  await expect(bannerPreview).toBeVisible();
+  // A preview blocked by CSP still renders its alt text, so check that the image itself loaded.
+  await expect.poll(() => bannerPreview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await dialog.getByLabel("Tìm sản phẩm").fill("Áo");
   await dialog.getByRole("button", { name: "Tìm sản phẩm" }).click();
   const addProduct = dialog.getByRole("button", { name: /^Thêm / }).first();
