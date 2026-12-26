@@ -18,6 +18,16 @@ test('VNPay demo requires explicit opt-in and an isolated local test database', 
   assert.equal(isVnpayDemo({ ...env, DATABASE_URL: 'mysql://demo:demo@[::1]/forme_test' }), true);
 });
 
+test('VNPay demo dev mode is limited to next dev on a local _dev database', () => {
+  const env = { VNPAY_DEMO: 'dev', NODE_ENV: 'development', DATABASE_URL: 'mysql://demo:demo@localhost/forme_dev' };
+  assert.equal(isVnpayDemo(env), true);
+  assert.equal(isVnpayDemo({ ...env, NODE_ENV: 'production' }), false);
+  assert.equal(isVnpayDemo({ ...env, NODE_ENV: undefined }), false);
+  assert.equal(isVnpayDemo({ ...env, VNPAY_DEMO: '1' }), false);
+  assert.equal(isVnpayDemo({ ...env, DATABASE_URL: 'mysql://demo:demo@localhost/forme' }), false);
+  assert.equal(isVnpayDemo({ ...env, DATABASE_URL: 'mysql://demo:demo@remote.example/forme_dev' }), false);
+});
+
 test('checkout redirect remains local with a 300-second server window', () => {
   const payment = createDemoPaymentRedirect({ amount: 279000, now: 1000 });
   assert.match(payment.txnRef, /^[a-f0-9]{32}$/);
