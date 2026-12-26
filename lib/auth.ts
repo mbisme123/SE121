@@ -4,6 +4,12 @@ import {
   timingSafeEqual,
   type ScryptOptions,
 } from "node:crypto";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  validateRegistration,
+} from "./password-policy.ts";
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, validateRegistration };
 const EMAIL = /^[^\s@]+@gmail\.com$/;
 const SCRYPT_N = 2 ** 15;
 const SCRYPT_R = 8;
@@ -17,10 +23,6 @@ export type PublicUser = {
   email: string;
   role: Role;
 };
-
-export function validateRegistration(password: string, confirmation: string) {
-  return password === confirmation ? "" : "Mật khẩu xác nhận chưa trùng khớp.";
-}
 
 export function parseRegistrationInput(value: unknown) {
   if (!isRecord(value)) return null;
@@ -77,6 +79,17 @@ export function parseLoginInput(value: unknown) {
   return email && password.length >= 8 && password.length <= 128 ? { email, password } : null;
 }
 
+export function parseGoogleIdentityInput(value: unknown) {
+  if (!isRecord(value)) return null;
+  const email = normalizeEmail(value.email);
+  if (!email) return null;
+  const rawName = typeof value.fullName === "string" ? value.fullName.trim() : "";
+  const fallback = email.split("@")[0].replace(/[._-]+/g, " ").trim();
+  const fullName = rawName || (fallback.length >= 2 ? fallback.slice(0, 100) : `${fallback || "Khách"} Google`);
+  if (fullName.length < 2 || fullName.length > 100) return null;
+  return { email, fullName };
+}
+
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);
   const key = await deriveKey(password, salt, 64, {
@@ -109,7 +122,7 @@ export async function verifyPassword(password: string, encoded: string) {
   }
 }
 
-function normalizeEmail(value: unknown) {
+export function normalizeEmail(value: unknown) {
   if (typeof value !== "string") return "";
   const email = value.trim().toLowerCase();
   return email.length <= 254 && EMAIL.test(email) ? email : "";

@@ -6,7 +6,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: https://images.unsplash.com",
+  "img-src 'self' data: blob: https://images.unsplash.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -15,7 +15,9 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  experimental: { cpus: 1, workerThreads: true },
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/api/admin/reports/sales/pdf": ["./assets/fonts/*"] },
+  experimental: { cpus: 1, workerThreads: true, agentUpgrade: "security" },
   async headers() {
     return [
       {
@@ -30,6 +32,34 @@ const nextConfig: NextConfig = {
           ...(!development
             ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }]
             : []),
+        ],
+      },
+      {
+        source: "/account/forgot-password",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        source: "/account/reset-password",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        source: "/api/auth/forgot-password",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+      {
+        source: "/api/auth/reset-password",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
         ],
       },
     ];

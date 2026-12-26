@@ -3,25 +3,55 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "create-admin": "node scripts/create-admin.mjs",
-    "seed-catalog": "node --experimental-strip-types scripts/seed-catalog.mjs",
-    "typecheck": "tsc --noEmit"
+    "create-admin": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/create-admin.mjs",
+    "seed-catalog": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/seed-catalog.mjs",
+    "seed-orders": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/seed-orders.mjs",
+    "db:test:setup": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/prepare-test-db.mjs",
+    "db:test:reset": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/reset-test-db.mjs",
+    "db:backup": "node --env-file-if-exists=.env.local scripts/backup-database.mjs",
+    "db:test:backup": "node --env-file-if-exists=.env.local scripts/backup-database.mjs --url-env TEST_DATABASE_URL",
+    "db:test:restore": "node --env-file-if-exists=.env.local scripts/restore-database.mjs --url-env TEST_DATABASE_URL",
+    "test:app": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs",
+    "demo:vnpay": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/run-test-app.mjs --vnpay-demo",
+    "test:vnpay-demo": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/test-vnpay-demo.mjs",
+    "worker:order-emails": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs",
+    "worker:order-emails:once": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs --once",
+    "worker:order-emails:retry-failed": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/order-email-worker.mjs --retry-failed",
+    "typecheck": "tsc --noEmit",
+    "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test --test-concurrency=1 project-support/tests/*.test.mjs",
+    "test:e2e": "playwright test --config project-support/playwright.config.ts",
+    "test:self-healing": "playwright test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts project-support/e2e/self-healing-site.spec.ts --grep-invert @real-llm",
+    "self-healing:llm:check": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/check-self-healing-llm.mjs",
+    "demo:self-healing": "npm run self-healing:llm:check && node --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts project-support/e2e/self-healing-site.spec.ts --grep @real-llm",
+    "self-healing:summary": "node scripts/summarize-self-healing.mjs",
+    "benchmark:self-healing": "node --env-file-if-exists=.env.local project-support/self-healing/benchmark/run.ts",
+    "benchmark:self-healing:report": "node project-support/self-healing/benchmark/report.mjs"
   },
   "dependencies": {
-    "next": "16.4.0",
+    "mysql2": "^3.24.6",
+    "next": "16.4.6",
+    "nodemailer": "^11.1.0",
+    "pdfkit": "^0.20.2",
+    "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sharp": "0.35.5"
   },
   "devDependencies": {
-    "typescript": "^5",
+    "@playwright/test": "^1.64.1",
     "@types/node": "^24",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.6",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
-    "@types/react-dom": "^19"
+    "@types/react-dom": "^19",
+    "typescript": "^5"
   }
 }

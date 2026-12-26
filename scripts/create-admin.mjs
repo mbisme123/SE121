@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, parseRegistrationInput } from "../lib/auth.ts";
-import { getDatabase } from "../lib/auth-server.ts";
+import { getPool, runMigrations } from "../lib/database.ts";
 
 const input = parseRegistrationInput({
   fullName: process.env.ADMIN_NAME,
@@ -14,14 +14,27 @@ if (!input) {
   process.exit(1);
 }
 
+let pool;
+let failed = false;
 try {
-  getDatabase()
-    .prepare(
-      "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'ADMIN', ?)",
-    )
-    .run(randomUUID(), input.fullName, input.email, await hashPassword(input.password), Date.now());
+  pool = getPool();
+  await runMigrations(pool);
+  await pool.execute(
+    "INSERT INTO users (id, full_name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, 'ADMIN', ?)",
+    [randomUUID(), input.fullName, input.email, await hashPassword(input.password), Date.now()],
+  );
   console.log(`Đã tạo tài khoản quản trị ${input.email}.`);
 } catch {
+  failed = true;
   console.error("Không thể tạo tài khoản quản trị. Hãy kiểm tra email đã tồn tại hay chưa.");
-  process.exit(1);
+  process.exitCode = 1;
+} finally {
+  try {
+    await pool?.end();
+  } catch {
+    if (!failed) {
+      console.error("Không thể đóng kết nối cơ sở dữ liệu.");
+      process.exitCode = 1;
+    }
+  }
 }

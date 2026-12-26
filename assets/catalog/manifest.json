@@ -2,6 +2,7 @@
   {
     "id": "forme-catalog-01",
     "name": "Áo thun cổ V Sport nam",
+    "gender": "Nam",
     "category": "Áo thun",
     "price": 249000,
     "fabric": "95% cotton, 5% elastane",
@@ -25,6 +26,7 @@
   {
     "id": "forme-catalog-02",
     "name": "Áo thun cổ tròn Essential nam",
+    "gender": "Nam",
     "category": "Áo thun",
     "price": 229000,
     "fabric": "100% cotton",
@@ -48,6 +50,7 @@
   {
     "id": "forme-catalog-03",
     "name": "Áo thun Oversize Street nam",
+    "gender": "Nam",
     "category": "Áo thun",
     "price": 269000,
     "fabric": "100% cotton dày 230 gsm",
@@ -65,6 +68,7 @@
   {
     "id": "forme-catalog-04",
     "name": "Áo thun Raglan Active nam",
+    "gender": "Nam",
     "category": "Áo thun",
     "price": 279000,
     "fabric": "92% polyester, 8% elastane",
@@ -82,6 +86,7 @@
   {
     "id": "forme-catalog-05",
     "name": "Áo polo Pique Daily nam",
+    "gender": "Nam",
     "category": "Áo",
     "price": 329000,
     "fabric": "Cotton pique thoáng khí",
@@ -99,6 +104,7 @@
   {
     "id": "forme-catalog-06",
     "name": "Áo polo Zip Modern nam",
+    "gender": "Nam",
     "category": "Áo",
     "price": 359000,
     "fabric": "Cotton pha polyester",
@@ -116,6 +122,7 @@
   {
     "id": "forme-catalog-07",
     "name": "Sơ mi Oxford Classic nam",
+    "gender": "Nam",
     "category": "Áo sơ mi",
     "price": 449000,
     "fabric": "Cotton Oxford",
@@ -133,6 +140,7 @@
   {
     "id": "forme-catalog-08",
     "name": "Sơ mi Linen Summer nam",
+    "gender": "Nam",
     "category": "Áo sơ mi",
     "price": 469000,
     "fabric": "55% linen, 45% cotton",
@@ -150,6 +158,7 @@
   {
     "id": "forme-catalog-09",
     "name": "Sơ mi Cuban Weekend nam",
+    "gender": "Nam",
     "category": "Áo sơ mi",
     "price": 389000,
     "fabric": "Viscose mềm nhẹ",
@@ -167,6 +176,7 @@
   {
     "id": "forme-catalog-10",
     "name": "Sơ mi Poplin Slim nam",
+    "gender": "Nam",
     "category": "Áo sơ mi",
     "price": 429000,
     "fabric": "Cotton poplin",
@@ -184,6 +194,7 @@
   {
     "id": "forme-catalog-11",
     "name": "Quần jean Straight nam",
+    "gender": "Nam",
     "category": "Quần",
     "price": 549000,
     "fabric": "Denim cotton pha elastane",
@@ -207,6 +218,7 @@
   {
     "id": "forme-catalog-12",
     "name": "Quần Chino Regular nam",
+    "gender": "Nam",
     "category": "Quần",
     "price": 459000,
     "fabric": "Cotton twill co giãn",
@@ -224,6 +236,7 @@
   {
     "id": "forme-catalog-13",
     "name": "Quần Cargo Utility nam",
+    "gender": "Nam",
     "category": "Quần",
     "price": 529000,
     "fabric": "Cotton canvas",
@@ -241,6 +254,7 @@
   {
     "id": "forme-catalog-14",
     "name": "Quần Jogger Comfort nam",
+    "gender": "Nam",
     "category": "Quần",
     "price": 399000,
     "fabric": "Cotton french terry",
@@ -258,6 +272,7 @@
   {
     "id": "forme-catalog-15",
     "name": "Quần short Chino nam",
+    "gender": "Nam",
     "category": "Quần",
     "price": 319000,
     "fabric": "Cotton twill",
@@ -275,6 +290,7 @@
   {
     "id": "forme-catalog-16",
     "name": "Áo khoác Bomber City nam",
+    "gender": "Nam",
     "category": "Áo khoác",
     "price": 699000,
     "fabric": "Nylon lót polyester",
@@ -292,6 +308,7 @@
   {
     "id": "forme-catalog-17",
     "name": "Áo khoác Windbreaker nam",
+    "gender": "Nam",
     "category": "Áo khoác",
     "price": 599000,
     "fabric": "Polyester chống gió",
@@ -309,6 +326,7 @@
   {
     "id": "forme-catalog-18",
     "name": "Áo hoodie Cozy nam",
+    "gender": "Nam",
     "category": "Áo khoác",
     "price": 489000,
     "fabric": "Cotton nỉ french terry",
@@ -326,6 +344,7 @@
   {
     "id": "forme-catalog-19",
     "name": "Áo thun Fitted nữ",
+    "gender": "Nữ",
     "category": "Áo thun",
     "price": 219000,
     "fabric": "Cotton pha elastane",
@@ -349,6 +368,7 @@
   {
     "id": "forme-catalog-20",
     "name": "Áo thun Baby Tee nữ",
+    "gender": "Nữ",
     "category": "Áo thun",
     "price": 239000,
     "fabric": "Cotton rib co giãn",
@@ -366,6 +386,7 @@
   {
     "id": "forme-catalog-21",
     "name": "Áo thun Rib Basic nữ",
+    "gender": "Nữ",
     "category": "Áo thun",
     "price": 249000,
     "fabric": "Cotton gân rib",
@@ -383,6 +404,7 @@
   {
     "id": "forme-catalog-22",
     "name": "Áo blouse Soft nữ",
+    "gender": "Nữ",
     "category": "Áo",
     "price": 379000,
     "fabric": "Viscose mềm nhẹ",
@@ -400,6 +422,7 @@
   {
     "id": "forme-catalog-23",
     "name": "Sơ mi Relaxed nữ",
+    "gender": "Nữ",
     "category": "Áo sơ mi",
     "price": 429000,
     "fabric": "Cotton poplin",
@@ -417,6 +440,7 @@
   {
     "id": "forme-catalog-24",
     "name": "Sơ mi Linen Breeze nữ",
+    "gender": "Nữ",
     "category": "Áo sơ mi",
     "price": 459000,
     "fabric": "55% linen, 45% cotton",
@@ -434,6 +458,7 @@
   {
     "id": "forme-catalog-25",
     "name": "Quần jean Wide Leg nữ",
+    "gender": "Nữ",
     "category": "Quần",
     "price": 569000,
     "fabric": "Denim cotton",
@@ -451,6 +476,7 @@
   {
     "id": "forme-catalog-26",
     "name": "Quần tây Straight nữ",
+    "gender": "Nữ",
     "category": "Quần",
     "price": 489000,
     "fabric": "Polyester pha viscose",
@@ -468,6 +494,7 @@
   {
     "id": "forme-catalog-27",
     "name": "Váy midi Wrap nữ",
+    "gender": "Nữ",
     "category": "Váy",
     "price": 549000,
     "fabric": "Viscose pha polyester",
@@ -485,6 +512,7 @@
   {
     "id": "forme-catalog-28",
     "name": "Váy chữ A Everyday nữ",
+    "gender": "Nữ",
     "category": "Váy",
     "price": 499000,
     "fabric": "Cotton poplin",
@@ -502,6 +530,7 @@
   {
     "id": "forme-catalog-29",
     "name": "Chân váy Pleated nữ",
+    "gender": "Nữ",
     "category": "Chân váy",
     "price": 399000,
     "fabric": "Polyester xếp ly",
@@ -519,6 +548,7 @@
   {
     "id": "forme-catalog-30",
     "name": "Áo khoác Cardigan nữ",
+    "gender": "Nữ",
     "category": "Áo khoác",
     "price": 459000,
     "fabric": "Cotton dệt kim",

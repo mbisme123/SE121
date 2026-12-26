@@ -1,3 +1,5 @@
+import { normalizeInventorySearch } from "./inventory.ts";
+
 export type Product = {
   id: string | number;
   name: string;
@@ -5,6 +7,7 @@ export type Product = {
   gender: "Nam" | "Nữ" | "Unisex";
   price: number;
   original?: number;
+  saleEvent?: ProductSaleEvent;
   image: string;
   colors: string[];
   sizes: string[];
@@ -14,7 +17,94 @@ export type Product = {
   care?: string;
   colorImages?: Record<string, string>;
   colorHexes?: Record<string, string>;
+  colorQuantities?: Record<string, number>;
+  colorSizeQuantities?: Record<string, Record<string, number>>;
 };
+
+export type ProductSaleEvent = {
+  id: string;
+  title: string;
+  discountPercent: number;
+  endsAt: number;
+};
+
+export type CatalogEvent = {
+  id: string;
+  title: string;
+  description: string | null;
+  bannerUrl: string;
+  endsAt: number;
+};
+
+export type CatalogPayload = {
+  products: Product[];
+  events: CatalogEvent[];
+  serverTime: number;
+  nextChangeAt: number | null;
+};
+
+export type CatalogFilters = {
+  sale: boolean;
+  eventId: string | null;
+  gender: "Tất cả" | "Nam" | "Nữ";
+  category: string;
+  query: string;
+  sort: "featured" | "low" | "high";
+};
+
+export const defaultCatalogFilters: CatalogFilters = { sale: false, eventId: null, gender: "Tất cả", category: "Tất cả", query: "", sort: "featured" };
+
+export function parseCatalogFilters(value: string | URLSearchParams): CatalogFilters {
+  const query = typeof value === "string" ? new URLSearchParams(value) : value;
+  const gender = query.get("gender");
+  const sort = query.get("sort");
+  const category = query.get("category")?.slice(0, 100) || "Tất cả";
+  const search = query.get("query")?.slice(0, 100) || "";
+  const eventId = query.get("eventId")?.slice(0, 100) || null;
+  return {
+    sale: query.get("sale") === "1",
+    eventId,
+    gender: gender === "Nam" || gender === "Nữ" ? gender : "Tất cả",
+    category,
+    query: search,
+    sort: sort === "low" || sort === "high" ? sort : "featured",
+  };
+}
+export function serializeCatalogFilters(filters: CatalogFilters) {
+  const query = new URLSearchParams();
+  if (filters.sale) query.set("sale", "1");
+  if (filters.eventId) query.set("eventId", filters.eventId);
+  if (filters.gender !== "Tất cả") query.set("gender", filters.gender);
+  if (filters.category !== "Tất cả") query.set("category", filters.category);
+  if (filters.query) query.set("query", filters.query);
+  if (filters.sort !== "featured") query.set("sort", filters.sort);
+  return query.toString();
+}
+
+export function chooseSaleFilters(filters: CatalogFilters): CatalogFilters {
+  return { ...filters, sale: true, eventId: null, gender: "Tất cả", category: "Tất cả", query: "" };
+}
+
+export function chooseGenderFilters(filters: CatalogFilters, gender: CatalogFilters["gender"]): CatalogFilters {
+  return { ...filters, sale: false, eventId: null, gender };
+}
+
+export function filterCatalogProducts(catalog: Product[], filters: CatalogFilters): Product[] {
+  const needle = normalizeInventorySearch(filters.query);
+  return catalog.filter(product =>
+    (!filters.sale || Boolean(product.saleEvent)) &&
+    (!filters.eventId || product.saleEvent?.id === filters.eventId) &&
+    (filters.category === "Tất cả" || product.category === filters.category) &&
+    (filters.gender === "Tất cả" || product.gender === "Unisex" || product.gender === filters.gender) &&
+    (!needle || normalizeInventorySearch(product.name).includes(needle)),
+  ).sort((a, b) => filters.sort === "low" ? a.price - b.price : filters.sort === "high" ? b.price - a.price : 0);
+}
+export function catalogTimerDelay(deadline: number, now: number) {
+  return Math.min(2_147_483_647, Math.max(0, deadline - now));
+}
+export function withoutStaleSalePrices(catalog: Product[]) {
+  return catalog.map(product => product.saleEvent ? { ...product, price: product.original || product.price, original: undefined, saleEvent: undefined } : product);
+}
 
 const photo = (id: string) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&q=85`;
@@ -157,6 +247,15 @@ export function productImage(product: Product, color: string) {
   return product.colorImages?.[color] || product.image;
 }
 
+export function productSizes(product: Product, color: string) {
+  return product.colorSizeQuantities ? product.sizes.filter(size => Object.hasOwn(product.colorSizeQuantities?.[color] || {}, size)) : product.sizes;
+}
+
+export function productStock(product: Product, color: string, size?: string) {
+  if (size !== undefined && product.colorSizeQuantities) return product.colorSizeQuantities[color]?.[size] ?? 0;
+  return product.colorQuantities ? product.colorQuantities[color] ?? 0 : product.quantity ?? Infinity;
+}
+
 export function readCart(raw: string | null, catalog: Product[] = products): CartItem[] {
   try {
     const value: unknown = JSON.parse(raw ?? "[]");
@@ -173,8 +272,9 @@ export function readCart(raw: string | null, catalog: Product[] = products): Car
         item.quantity > 10
       )
         return cart;
-      const others = cart.filter((entry) => entry.productId === product.id && !sameItem(entry, item)).reduce((sum, entry) => sum + entry.quantity, 0);
-      return changeQuantity(cart, item, item.quantity, Math.max(0, (product.quantity ?? Infinity) - others));
+      if (product.colorSizeQuantities) return changeQuantity(cart, item, item.quantity, productStock(product, item.color, item.size));
+      const others = cart.filter((entry) => entry.productId === product.id && (!product.colorQuantities || entry.color === item.color) && !sameItem(entry, item)).reduce((sum, entry) => sum + entry.quantity, 0);
+      return changeQuantity(cart, item, item.quantity, Math.max(0, productStock(product, item.color) - others));
     }, []);
   } catch {
     return [];

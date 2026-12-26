@@ -42,8 +42,7 @@ export default function NewUserPage() {
     <main className="admin-dashboard admin-create-page">
       <header className="admin-page-heading">
         <div>
-          <p className="eyebrow">QUẢN LÝ TÀI KHOẢN / TẠO MỚI</p>
-          <h1>Thêm nhân viên.</h1>
+          <h1>Tạo tài khoản.</h1>
         </div>
       </header>
       <div className="admin-create-grid">
@@ -53,7 +52,6 @@ export default function NewUserPage() {
           <p>Tài khoản khách hàng dùng để mua sắm. Tài khoản admin có quyền truy cập khu quản trị và cần thêm thông tin cá nhân.</p>
         </section>
         <section className="admin-create-card" aria-labelledby="new-user-title">
-          <p className="eyebrow">THÔNG TIN NGƯỜI DÙNG</p>
           <h2 id="new-user-title">Tạo tài khoản</h2>
           {created && (
             <div className="admin-create-success" role="status">

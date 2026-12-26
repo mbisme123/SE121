@@ -36,6 +36,8 @@
     "node_modules/.cache/forme-next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "project-support/.archify",
+    "project-support/tmp"
   ]
 }
