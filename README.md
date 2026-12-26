@@ -166,6 +166,8 @@ Database thử độc lập: `npm run db:test:setup` migrate và tạo fixture t
 
 Chuyển khoản giả lập chạy cục bộ trên một máy với Next.js và MySQL `_test`, không kết nối cổng thanh toán hay tài khoản ngân hàng thật. Cấu hình `TEST_DATABASE_URL` trỏ tới MySQL trên máy này với tên database kết thúc `_test`, khác database phát triển. Chạy `npm run db:test:setup`, `npm run build` rồi `npm run demo:vnpay` (mặc định mở tại `http://localhost:3100`).
 
+Để dùng chuyển khoản giả lập ngay trên `npm run dev` (cổng 3000, database `_dev`), tạo file `.env.development.local` chứa `VNPAY_DEMO=dev` rồi khởi động lại. Chế độ này chỉ hoạt động với `next dev` và MySQL trên máy này, không có trong bản build production. Khác với `demo:vnpay`, nó không chặn SMTP: nếu worker email đang chạy, đơn đã thanh toán giả lập vẫn gửi email theo cấu hình SMTP trong `.env.local`.
+
 Đăng nhập bằng `test.customer1@gmail.com` / `12345678`, thêm sản phẩm vào giỏ, đặt hàng và chọn **Chuyển khoản**. Màn hình trình diễn hiển thị số tiền, mã QR minh họa tạo cục bộ (không trỏ tới tài khoản ngân hàng), bộ đếm ngược **5 phút (300 giây)** theo thời hạn máy chủ cùng hai nút **Xác nhận thanh toán** và **Hủy**:
 
 - **Xác nhận thanh toán** trước hạn: hiển thị **Thanh toán thành công**, ghi nhận đơn đã thanh toán, chỉ trừ đúng số lượng đã mua khỏi giỏ một lần (giữ lại các sản phẩm/số lượng thêm sau đó) và tự động quay về `/` sau 5 giây.
@@ -202,7 +204,7 @@ npm run typecheck
 npm run build
 ```
 
-Prototype self-healing locator cho Event: [hướng dẫn và cách chạy](project-support/docs/self-healing.md). `npm run test:self-healing` dùng fake LLM; `npm run demo:self-healing` gọi LLM thật khi đã cấu hình trong `.env.local`.
+Prototype self-healing locator cho Event, đăng nhập, giỏ hàng, thanh toán và quản trị: [hướng dẫn và cách chạy](project-support/docs/self-healing.md). `npm run test:self-healing` dùng fake LLM; `npm run demo:self-healing` gọi LLM thật khi đã cấu hình trong `.env.local`.
 
 Kiểm tra thủ công trên database thử: đăng nhập khách → chọn size/màu → thêm giỏ → điền giao hàng → chọn tiền mặt → xác nhận → đối chiếu tồn màu trong kho. Kiểm tra cả đơn thiếu tồn và gửi lại cùng mã. Chạy kiểm tra tự động bằng `npm test`. Kiểm tra dialog với Tab/Escape và màn hình 320px/768px/1024px/1440px.
 

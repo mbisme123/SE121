@@ -4,9 +4,9 @@
 
 **Phiên bản:** 2.3 — Bản mô tả hiện trạng triển khai
 
-**Ngày đối chiếu:** 25/12/2026
+**Ngày đối chiếu:** 26/12/2026
 
-**Ứng dụng:** `forme-storefront` 0.1.0 (w4t10, commit `6f83ca9`)
+**Ứng dụng:** `forme-storefront` 0.1.0 (w4t10, sau commit `192f650`, gồm chế độ chuyển khoản giả lập trên `next dev`)
 
 ## 1. Giới thiệu
 
@@ -20,7 +20,7 @@ Tài liệu này là bản SRS hiện trạng độc lập, đối chiếu Googl
 
 - Cung cấp website mua quần áo bằng tiếng Việt, cho phép tìm sản phẩm và chọn đúng màu, size.
 - Quản lý thống nhất sản phẩm, tồn kho, giá ưu đãi và đơn hàng trên MySQL.
-- Cho khách đặt COD và trình diễn QR chuyển khoản giả lập trong môi trường test, theo dõi đơn và hủy COD trong điều kiện cho phép.
+- Cho khách đặt COD và trình diễn QR chuyển khoản giả lập trong môi trường cục bộ, theo dõi đơn và hủy COD trong điều kiện cho phép.
 - Cho quản trị viên quản lý kho, Event, tài khoản, vòng đời đơn, báo cáo và xuất PDF.
 - Áp dụng LLM trong công cụ kiểm thử để tìm lại phần tử khi locator giao diện bị thay đổi, đồng thời giữ nguyên assertion nghiệp vụ.
 
@@ -125,7 +125,7 @@ flowchart LR
 | HT-GT-03 | Chỉ có CUSTOMER và ADMIN; đăng ký công khai không tạo ADMIN. |
 | HT-GT-04 | Giá và tồn do máy chủ quyết định; thêm vào giỏ không giữ chỗ tồn. |
 | HT-GT-05 | Thời gian hiển thị/lọc lịch sử và báo cáo dùng giờ Việt Nam; lịch Event dùng thời điểm máy chủ. |
-| HT-GT-06 | Google, SMTP và LLM cần cấu hình tương ứng. Demo chuyển khoản chạy trên localhost với MySQL cục bộ có tên kết thúc bằng `_test` và `VNPAY_DEMO=1`. |
+| HT-GT-06 | Google, SMTP và LLM cần cấu hình tương ứng. Demo chuyển khoản chạy với MySQL trên cùng máy theo một trong hai chế độ: `VNPAY_DEMO=1` với database có tên kết thúc bằng `_test` (`npm run demo:vnpay`, cổng 3100), hoặc `VNPAY_DEMO=dev` với database có tên kết thúc bằng `_dev` khi chạy `next dev` (cổng 3000). Chế độ `dev` không hoạt động trong bản build production. |
 | HT-GT-07 | Chưa có SLA, tải đồng thời, RPO/RTO hoặc ngưỡng coverage được xác lập bằng đo lường. |
 | HT-GT-08 | Mã, tài liệu và dữ liệu có thể thay đổi; bản SRS này chỉ phản ánh snapshot ngày đối chiếu. |
 
@@ -275,9 +275,9 @@ flowchart TD
 
 ### UC-08 — QR chuyển khoản giả lập (HT-FR-08)
 
-- **Tác nhân:** CUSTOMER/người trình diễn. **Tiền điều kiện:** Bật demo tường minh trên database MySQL cục bộ có tên kết thúc bằng _test.
+- **Tác nhân:** CUSTOMER/người trình diễn. **Tiền điều kiện:** Bật demo tường minh bằng `VNPAY_DEMO=1` trên database MySQL cục bộ có tên kết thúc bằng `_test`, hoặc `VNPAY_DEMO=dev` trên database `_dev` khi chạy `next dev`.
 - **Luồng chính:** (1) Tạo đơn với phương thức chuyển khoản giả lập. (2) Hiển thị QR minh họa và hạn 5 phút. (3) Khách bấm Xác nhận thanh toán hoặc Hủy ngay trên màn hình. (4) Máy chủ xác minh chủ đơn và ghi nhận kết quả đúng một lần. (5) Trình duyệt hiển thị kết quả và tự về trang chủ sau 5 giây.
-- **Luồng phụ/lỗi:** Giao dịch quá hạn hoặc đã hủy không thể xác nhận. Khi hủy hoặc hết hạn, hệ thống hoàn tồn kho và giữ giỏ hàng. Tiến trình demo quét định kỳ các khoản quá hạn, kể cả khi khách đã đóng tab. Chỉ áp dụng ở môi trường demo cục bộ.
+- **Luồng phụ/lỗi:** Giao dịch quá hạn hoặc đã hủy không thể xác nhận. Khi hủy hoặc hết hạn, hệ thống hoàn tồn kho và giữ giỏ hàng. Tiến trình demo hoặc máy chủ `next dev` quét định kỳ các khoản quá hạn, kể cả khi khách đã đóng tab. Chỉ áp dụng ở môi trường demo cục bộ.
 - **Kết quả:** Chứng minh luồng ứng dụng bằng dữ liệu giả; QR phục vụ luồng chuyển khoản giả lập, không phát sinh giao dịch ngân hàng thật.
 
 **Activity diagram UC-08**
@@ -623,7 +623,7 @@ flowchart TD
 | HT-SEC-05 | Không trả hash mật khẩu, token, hồ sơ quản trị, ngưỡng cảnh báo hoặc thông tin đơn người khác trong API công khai. |
 | HT-SEC-06 | SQL dùng tham số; giới hạn kích thước/kiểu đầu vào, ảnh, số tiền và ID; lỗi lưu trữ trả thông báo chung. |
 | HT-SEC-07 | OAuth phải xác minh state và email_verified; client secret/token Google chỉ xử lý trên server. |
-| HT-SEC-08 | Kết quả mô phỏng phải được kiểm tra và xử lý lặp an toàn; yêu cầu cập nhật phải cùng origin và do chủ đơn gửi trong luồng có hạn 5 phút. Trang kết quả không tự ghi PAID; chỉ bật QR chuyển khoản giả lập trên database test cô lập. |
+| HT-SEC-08 | Kết quả mô phỏng phải được kiểm tra và xử lý lặp an toàn; yêu cầu cập nhật phải cùng origin và do chủ đơn gửi trong luồng có hạn 5 phút. Trang kết quả không tự ghi PAID; chỉ bật QR chuyển khoản giả lập với MySQL trên cùng máy, trên database `_test` hoặc trên database `_dev` khi chạy `next dev`. Chế độ `VNPAY_DEMO=1` và database `_test` chặn SMTP ra ngoài; chế độ `dev` dùng cấu hình SMTP của môi trường phát triển. |
 | HT-SEC-09 | Cấu hình bí mật trong môi trường; không đưa `.env.local`, API key hoặc backup chứa dữ liệu cá nhân lên Git. |
 | HT-SEC-10 | Áp dụng CSP, nosniff, frame deny, referrer/permissions policy và HSTS production theo cấu hình; không suy thành đã kiểm toán bảo mật production. |
 | HT-SEC-11 | LLM chỉ nhận dữ liệu candidate rút gọn; không gửi password values, cookie, authorization, DOM đầy đủ hay query nhạy cảm. Nội dung trang là dữ liệu không tin cậy, không được làm theo prompt injection. |
@@ -637,7 +637,7 @@ flowchart TD
 | --- | --- | --- |
 | HT-INT-01 | MySQL | `mysql2/promise`, pool, transaction, khóa dòng, utf8mb4, migration SQL; lỗi kết nối không được tạo đơn một phần. |
 | HT-INT-02 | Google OAuth | Authorization code → token → userinfo; scope openid/email/profile; timeout 8 giây cho mỗi lời gọi token và userinfo trong mã hiện tại. Thiếu cấu hình không được cấp phiên giả. |
-| HT-INT-03 | QR chuyển khoản giả lập nội bộ | Trang demo trên localhost hiển thị QR minh họa và nút xác nhận hoặc hủy. API trạng thái kiểm tra chủ đơn. Cần bật demo tường minh và dùng MySQL _test cục bộ. |
+| HT-INT-03 | QR chuyển khoản giả lập nội bộ | Trang demo trên localhost hiển thị QR minh họa và nút xác nhận hoặc hủy. API trạng thái kiểm tra chủ đơn. Cần bật demo tường minh và dùng MySQL cục bộ: database `_test` với `VNPAY_DEMO=1`, hoặc database `_dev` với `VNPAY_DEMO=dev` trên `next dev`. |
 | HT-INT-04 | LLM | HTTPS endpoint tương thích `/chat/completions`, JSON decision có candidateId/confidence/reason; API key phía runner. Mỗi attempt một request, không retry vô hạn; timeout cấu hình được. ShopAIKey là provider đã dùng thử, không bắt buộc cho mọi triển khai. |
 | HT-INT-06 | SMTP | Gửi link đặt lại mật khẩu và thông báo đơn hàng. Thông báo đơn hàng cần worker riêng đọc bảng outbox. |
 | HT-INT-05 | Ảnh/PDF | Sharp kiểm tra/chuyển WebP; PDFKit và font Noto Sans cục bộ cho báo cáo tiếng Việt. |
@@ -785,7 +785,7 @@ Không đủ mẫu số hoặc chưa có dữ liệu thì null. Metrics phản �
 | HT-FR-11–12 | auth API/service, `lib/inventory*` | auth-api, inventory*, inventory E2E |
 | HT-FR-13–14 | `lib/sale-event*`, catalog/checkout, admin events | sale-events, sale-events-storefront E2E |
 | HT-FR-16–17 | `lib/sales-report*`, `lib/stock-alert*`, reports components | sales-reports, stock-alerts, reports E2E |
-| HT-FR-18–19 | `project-support/self-healing/`, `scripts/summarize-self-healing.mjs` | self-healing-*.test.mjs, self-healing.test.mjs, self-healing-event.spec.ts |
+| HT-FR-18–19 | `project-support/self-healing/`, `scripts/summarize-self-healing.mjs` | self-healing-*.test.mjs, self-healing.test.mjs, self-healing-event.spec.ts, self-healing-site.spec.ts (đăng nhập, giỏ hàng, thanh toán, quản trị và tình huống LLM lỗi) |
 | HT-FR-21 | `lib/password-reset*`, `lib/mail.ts`, migration 007 | Kiểm thử password reset và SMTP |
 | HT-FR-22 | `lib/order-email*`, migration 008 | Kiểm thử outbox, lifecycle và SMTP |
 | HT-FR-20 | `scripts/backup-database.mjs`, `scripts/restore-database.mjs` | database-backup, test-database |
@@ -797,6 +797,8 @@ Tên test theo nhóm dùng để tìm file hiện hành, không phải xác nh�
 TypeScript và build đạt, cùng 237/237 kiểm thử Node/MySQL và 21/21 ca Chromium thuộc nhóm thanh toán và khôi phục giỏ. Bộ kiểm thử này dùng mốc thời gian mô phỏng cho các ca hết hạn.
 
 Kiểm thử bổ sung trên Chromium với MySQL riêng đã chờ đủ 5 phút theo đồng hồ thật. Máy chủ đặt hạn đúng 300 giây từ lúc tạo giao dịch, bộ đếm ban đầu hiển thị 05:00 và ảnh QR biến mất khoảng 0,14 giây sau hạn. Xác nhận muộn bị từ chối, tồn kho được hoàn, giỏ hàng được giữ và trang tự trở về trang chủ sau 5 giây.
+
+Chế độ `VNPAY_DEMO=dev` được kiểm tra riêng bằng Chromium trên `next dev` với MySQL tạm: xác nhận ghi đơn PAID và trừ kho một lần; hủy hoàn kho; giao dịch quá hạn khi đã đóng tab tự chuyển EXPIRED và hoàn kho. Ca quá hạn này lùi mốc hết hạn trong database, không chờ đủ 5 phút.
 
 Chưa xác nhận gửi email thanh toán thành công qua Gmail thật. Google OAuth cần kiểm chứng với cấu hình triển khai. Thanh toán thật nằm ngoài phạm vi đồ án. Firefox/WebKit, tải lớn, khả năng tiếp cận toàn diện và vận hành production chưa được nghiệm thu ở các lượt trên.
 

@@ -2,7 +2,7 @@
 
 **Website cửa hàng quần áo FORME**
 
-Đồ án SE102 · Phiên bản SRS 1.7 · Ngày đối chiếu 25/12/2026
+Đồ án SE102 · Phiên bản SRS 1.7 · Ngày đối chiếu 26/12/2026
 
 Tài liệu xác định phạm vi, tác nhân, yêu cầu chức năng, quy tắc nghiệp vụ, dữ liệu và điều kiện nghiệm thu của website FORME. Hệ thống hỗ trợ khách chọn quần áo theo màu và kích cỡ, đặt hàng thanh toán tiền mặt khi nhận hàng, tra cứu lịch sử mua hàng; quản trị viên quản lý kho, tạo tài khoản và xem báo cáo bán hàng. Phiên bản 1.1 bổ sung yêu cầu Event giảm giá theo từng sản phẩm, banner và luồng xác nhận giá ưu đãi. Tài liệu dùng làm căn cứ đối chiếu giữa yêu cầu đồ án, thiết kế, triển khai và kiểm thử.
 
@@ -964,7 +964,7 @@ Sandbox thật và HTTPS tunnel cần người vận hành cung cấp; chưa có
 
 - **FR-ID-06 Đăng nhập Google.** Khi OAuth được cấu hình, khách có thể dùng Gmail đã xác minh. Email trùng liên kết với tài khoản hiện có và giữ vai trò. Tài khoản tạo mới qua Google có vai trò CUSTOMER.
 - **FR-ID-07 Đặt lại mật khẩu.** CUSTOMER bật đăng nhập bằng mật khẩu có thể nhận link SMTP dùng một lần, hết hạn sau 15 phút. Đặt lại thành công thu hồi các phiên hiện có. Luồng này loại trừ ADMIN và tài khoản chỉ dùng Google.
-- **FR-PAY-08 Chuyển khoản giả lập.** Chỉ bật với `VNPAY_DEMO=1` và MySQL loopback có tên kết thúc bằng `_test`. Khách xem QR minh họa, bấm xác nhận hoặc hủy trực tiếp trên localhost. Sau 5 phút, đơn chờ hết hạn; tiến trình demo xử lý hết hạn và hoàn tồn kể cả khi tab đã đóng. Chủ đơn được xác thực và các cập nhật lặp không hoàn tồn hai lần. Trang hiển thị kết quả cuối rồi tự về trang chủ sau 5 giây. Không có tích hợp ngân hàng thật trong luồng này.
+- **FR-PAY-08 Chuyển khoản giả lập.** Chỉ bật với MySQL loopback, theo một trong hai chế độ: `VNPAY_DEMO=1` trên database có tên kết thúc bằng `_test`, hoặc `VNPAY_DEMO=dev` trên database có tên kết thúc bằng `_dev` khi chạy `next dev`. Bản build production không nhận chế độ `dev`. Khách xem QR minh họa, bấm xác nhận hoặc hủy trực tiếp trên localhost. Sau 5 phút, đơn chờ hết hạn; tiến trình demo hoặc máy chủ `next dev` xử lý hết hạn và hoàn tồn kể cả khi tab đã đóng. Chủ đơn được xác thực và các cập nhật lặp không hoàn tồn hai lần. Trang hiển thị kết quả cuối rồi tự về trang chủ sau 5 giây. Không có tích hợp ngân hàng thật trong luồng này.
 - **FR-ORD-11 Vòng đời đơn chuyển khoản.** Đơn chuyển khoản cần PAID trước khi ADMIN đưa vào giao hàng. Đơn PENDING đã PAID đi thẳng đến SHIPPING; đơn cũ CONFIRMED đã PAID vẫn có thể chuyển SHIPPING. Quy tắc thu COD áp dụng riêng cho CASH.
 - **FR-ORD-12 Email đơn hàng.** Hệ thống ghi outbox cùng transaction ở mốc tạo đơn COD, chuyển khoản lần đầu PAID hoặc chuyển đơn lần đầu sang SHIPPING. Worker gửi SMTP và dùng thông tin chủ đơn. Khóa theo đơn và loại sự kiện ngăn enqueue trùng.
 - **Kiểm thử self-healing.** Self-healing thuộc bộ Playwright thử nghiệm. Phương pháp, số liệu và giới hạn được ghi trong [báo cáo vòng đầu](self-healing-comparison.md) và [báo cáo vòng ca khó](self-healing-comparison-hard.md).
