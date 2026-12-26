@@ -27,9 +27,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --env-file-if-exists=.env.local --experimental-strip-types --test --test-concurrency=1 project-support/tests/*.test.mjs",
     "test:e2e": "playwright test --config project-support/playwright.config.ts",
-    "test:self-healing": "playwright test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts --grep-invert @real-llm",
+    "test:self-healing": "playwright test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts project-support/e2e/self-healing-site.spec.ts --grep-invert @real-llm",
     "self-healing:llm:check": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/check-self-healing-llm.mjs",
-    "demo:self-healing": "npm run self-healing:llm:check && node --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts --grep @real-llm",
+    "demo:self-healing": "npm run self-healing:llm:check && node --env-file-if-exists=.env.local node_modules/@playwright/test/cli.js test --config project-support/playwright.config.ts --project=chromium project-support/e2e/self-healing-event.spec.ts project-support/e2e/self-healing-site.spec.ts --grep @real-llm",
     "self-healing:summary": "node scripts/summarize-self-healing.mjs",
     "benchmark:self-healing": "node --env-file-if-exists=.env.local project-support/self-healing/benchmark/run.ts",
     "benchmark:self-healing:report": "node project-support/self-healing/benchmark/report.mjs"

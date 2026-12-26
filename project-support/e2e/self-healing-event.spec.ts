@@ -1,11 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { FakeLlmClient, OpenAiCompatibleLlmClient } from '../self-healing/llm-client.ts';
 import { healLocator } from '../self-healing/heal-locator.ts';
 import { loadSelfHealingConfig } from '../self-healing/config.ts';
 import { JsonHealingReporter } from '../self-healing/reporter.ts';
 import { runHealingAssertion } from '../self-healing/lifecycle.ts';
-import { applyEventMutation } from '../self-healing/event-mutations.ts';
+import { applyEventMutation, type EventMutation } from '../self-healing/event-mutations.ts';
+import type { HealingReportRecord, HealingRequest } from '../self-healing/types.ts';
 import { requireOkResponse, runWithCleanup } from '../self-healing/event-fixture-cleanup.ts';
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3100';
@@ -14,7 +15,8 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const runId = Date.now().toString();
 
 test.skip(({ browserName }) => browserName !== 'chromium', 'Event fixture uses one shared Admin account.');
-test.describe.configure({ mode: 'serial' });
+// The config uses one worker, so tests still run one at a time; a failed test must not skip the ones after it.
+test.describe.configure({ mode: 'default' });
 
 const reporter = new JsonHealingReporter(join('project-support', 'self-healing-results', runId));
 
@@ -393,26 +395,141 @@ test('overlapping product showing lower discount heals locator but records BUSIN
   });
 });
 
-test('real LLM heals Event price @real-llm', async ({ page }) => {
-  test.skip(process.env.SELF_HEALING_MODE !== 'heal', 'Configure the LLM in .env.local to run the real demo.');
-  const config = loadSelfHealingConfig(process.env);
-  test.setTimeout(Math.max(30_000, config.timeoutMs + 30_000));
-  await withEvent(page, async ({ product }) => {
-    await applyEventMutation(page, 'tag-and-class');
-    const originalPrice = new Intl.NumberFormat('vi-VN').format(product.price);
-    const outcome = await healLocator(page, { testId: 'SH-EVT-real', intent: 'Giá gốc trước giảm của sản phẩm Event trong discount-product, phần tử previous-price', action: 'locate', originalLocator: '.product-card .price del', expectedText: originalPrice, scopeLocator: '.discount-product' }, { mode: config.mode, threshold: config.confidence, reporter, llm: new OpenAiCompatibleLlmClient({ baseUrl: config.baseUrl!, apiKey: config.apiKey!, model: config.model!, timeoutMs: config.timeoutMs }) });
-    await runHealingAssertion({ testId: 'SH-EVT-real', originalLocator: '.product-card .price del', mutation: 'tag-and-class', model: config.model, outcome, reporter, assertion: async locator => { await expect(locator).toContainText(originalPrice); } });
-  });
-});
+// Real LLM: the intent states the purpose only and no expectedText is passed, because it would filter the candidates down to the answer.
+const money = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
+const originalPriceIntent = 'Giá gốc trước khi giảm của sản phẩm';
+const salePriceIntent = 'Giá bán sau khi giảm của sản phẩm';
+const offerLinkIntent = 'Liên kết mở danh sách sản phẩm giảm giá của Event';
 
-test('real LLM heals Event offer link @real-llm', async ({ page }) => {
-  test.skip(process.env.SELF_HEALING_MODE !== 'heal', 'Configure the LLM in .env.local to run the real demo.');
+async function healWithRealLlm(page: Page, request: HealingRequest, mutation: string, check: (healed: Locator) => Promise<void>, onRecord?: (record: HealingReportRecord) => void) {
   const config = loadSelfHealingConfig(process.env);
-  test.setTimeout(Math.max(30_000, config.timeoutMs + 30_000));
-  await withEvent(page, async ({ title }) => {
-    const banner = page.locator('.sale-event-banner').filter({ hasText: title });
-    await applyEventMutation(page, 'semantic-label');
-    const outcome = await healLocator(page, { testId: 'SH-EVT-real-link', intent: 'Liên kết xem sản phẩm giảm giá trong banner Event, nay có nhãn Khám phá ưu đãi', action: 'click', originalLocator: '.sale-event-banner a:has-text("Xem sản phẩm giảm giá")', expectedText: 'Khám phá ưu đãi', scopeLocator: '.sale-event-banner' }, { mode: config.mode, threshold: config.confidence, reporter, llm: new OpenAiCompatibleLlmClient({ baseUrl: config.baseUrl!, apiKey: config.apiKey!, model: config.model!, timeoutMs: config.timeoutMs }) });
-    await runHealingAssertion({ testId: 'SH-EVT-real-link', originalLocator: '.sale-event-banner a:has-text("Xem sản phẩm giảm giá")', mutation: 'semantic-label', model: config.model, outcome, reporter, assertion: async locator => { await locator.click(); await expect(page).toHaveURL(/eventId=/); } });
+  await expect(page.locator(request.originalLocator)).toHaveCount(0);
+  const llm = new OpenAiCompatibleLlmClient({ baseUrl: config.baseUrl!, apiKey: config.apiKey!, model: config.model!, timeoutMs: config.timeoutMs });
+  const outcome = await healLocator(page, request, { mode: 'heal', threshold: config.confidence, reporter, llm });
+  expect(outcome.status).toBe('HEALED');
+  await runHealingAssertion({ testId: request.testId, originalLocator: request.originalLocator, mutation, model: config.model, outcome, reporter: { async record(record) { await reporter.record(record); onRecord?.(record); } }, assertion: check });
+}
+
+/** The right element was found but shows a wrong value: only the business assertion may fail. */
+async function expectBusinessFail(page: Page, request: HealingRequest, isTarget: (healed: Locator) => Promise<void>, correctText: string) {
+  const statuses: string[] = [];
+  let foundTarget = false;
+  const error = await healWithRealLlm(page, request, 'business-defect', async healed => {
+    await isTarget(healed);
+    foundTarget = true;
+    await expect(healed).toContainText(correctText, { timeout: 1000 });
+  }, record => statuses.push(record.status)).then(() => undefined, (cause: unknown) => cause);
+  // Timeouts, HTTP errors and wrong picks keep their own message.
+  if (error && !foundTarget) throw error;
+  expect(statuses).toEqual(['BUSINESS_FAIL']);
+}
+
+/** Same markup change for both sale-price cases; `text` replaces the shown price to simulate a defect. */
+async function wrapSalePrice(page: Page, className: string, text?: string) {
+  await page.locator('.product-card .price').evaluate((element, next) => {
+    element.classList.replace('price', 'event-pricing');
+    const node = [...element.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim())!;
+    const span = document.createElement('span');
+    span.className = next.className;
+    span.textContent = next.text ?? node.textContent;
+    node.replaceWith(span);
+  }, { className, text });
+}
+
+test.describe('real LLM', () => {
+  test.beforeEach(() => {
+    test.skip(process.env.SELF_HEALING_MODE !== 'heal', 'Configure the LLM in .env.local to run the real demo.');
+    test.setTimeout(Math.max(30_000, loadSelfHealingConfig(process.env).timeoutMs + 30_000));
+  });
+
+  for (const [testId, mutation] of [['SH-EVT-real', 'tag-and-class'], ['SH-EVT-class-only-real', 'class-only'], ['SH-EVT-nested-layout-real', 'nested-layout']] as [string, EventMutation][]) {
+    test(`real LLM heals the original Event price after ${mutation} @real-llm`, async ({ page }) => {
+      await withEvent(page, async ({ product }) => {
+        await applyEventMutation(page, mutation);
+        await healWithRealLlm(page, { testId, intent: originalPriceIntent, action: 'locate', originalLocator: '.product-card .price del', scopeLocator: '.discount-product' }, mutation, async healed => {
+          await expect(healed).toHaveClass(/previous-price/);
+          await expect(healed).toContainText(money(product.price));
+        });
+      });
+    });
+  }
+
+  test('real LLM heals the discounted price @real-llm', async ({ page }) => {
+    await withEvent(page, async ({ product }) => {
+      await wrapSalePrice(page, 'sale-price');
+      await healWithRealLlm(page, { testId: 'SH-EVT-discount-real', intent: salePriceIntent, action: 'locate', originalLocator: '.product-card .price', scopeLocator: '.product-card' }, 'nested-layout', healed => expect(healed).toContainText(money(Math.round(product.price * 0.75))));
+    });
+  });
+
+  test('real LLM heals the Event banner @real-llm', async ({ page }) => {
+    await withEvent(page, async ({ title }) => {
+      await applyEventMutation(page, 'banner-structure');
+      await healWithRealLlm(page, { testId: 'SH-EVT-banner-real', intent: 'Khối banner giới thiệu chương trình giảm giá', action: 'locate', originalLocator: '.sale-event-banner' }, 'banner-structure', async healed => {
+        await expect(healed).toHaveClass(/event-hero/);
+        await expect(healed.getByRole('img', { name: `Banner ${title}` })).toBeVisible();
+      });
+    });
+  });
+
+  test('real LLM heals the product button @real-llm', async ({ page }) => {
+    await withEvent(page, async ({ product }) => {
+      await applyEventMutation(page, 'product-button-label');
+      await healWithRealLlm(page, { testId: 'SH-EVT-product-real', intent: 'Nút mở sản phẩm trong thẻ sản phẩm', action: 'click', originalLocator: `.product-card h3 button:has-text(${JSON.stringify(product.name)})`, scopeLocator: '.product-card' }, 'product-button-label', async healed => {
+        await healed.click();
+        await expect(page.getByRole('dialog', { name: `Chi tiết ${product.name}` })).toBeVisible();
+      });
+    });
+  });
+
+  test('real LLM heals the Event offer link @real-llm', async ({ page }) => {
+    await withEvent(page, async () => {
+      await applyEventMutation(page, 'semantic-label');
+      await healWithRealLlm(page, { testId: 'SH-EVT-real-link', intent: offerLinkIntent, action: 'click', originalLocator: '.sale-event-banner a:has-text("Xem sản phẩm giảm giá")', scopeLocator: '.sale-event-banner' }, 'semantic-label', async healed => {
+        await healed.click();
+        await expect(page).toHaveURL(/eventId=/);
+      });
+    });
+  });
+
+  test('real LLM finds the original price but a wrong value is a business failure @real-llm', async ({ page }) => {
+    await withEvent(page, async ({ product }) => {
+      await applyEventMutation(page, 'business-defect');
+      await expectBusinessFail(page, { testId: 'SH-EVT-business-real', intent: originalPriceIntent, action: 'locate', originalLocator: '.product-card .price del', scopeLocator: '.discount-product' }, healed => expect(healed).toHaveClass(/previous-price/), money(product.price));
+    });
+  });
+
+  test('real LLM heals the offer link in the right overlapping Event banner @real-llm', async ({ page }) => {
+    await withOverlappingEvents(page, async ({ eventA, eventB }) => {
+      await page.goto(baseUrl);
+      const scopeB = `.sale-event-banner[data-event-id="${eventB.id}"]`;
+      for (const { id } of [eventA, eventB]) await page.locator(`.sale-event-banner[data-event-id="${id}"] a`).evaluate(link => { link.textContent = 'Khám phá ưu đãi'; });
+      await healWithRealLlm(page, { testId: 'SH-EVT-overlap-banner-real', intent: offerLinkIntent, action: 'click', originalLocator: `${scopeB} a:has-text("Xem sản phẩm giảm giá")`, scopeLocator: scopeB }, 'overlapping-banners-label', async healed => {
+        await healed.click();
+        await expect(page).toHaveURL(new RegExp(`eventId=${eventB.id}`));
+      });
+    });
+  });
+
+  test('real LLM heals the highest-discount price of an overlapping product @real-llm', async ({ page }) => {
+    await withOverlappingEvents(page, async ({ sharedProduct, eventB }) => {
+      const highest = money(Math.round(sharedProduct.price * 0.7));
+      await page.goto(`${baseUrl}/?sale=1&eventId=${eventB.id}#collection`);
+      await expect(page.locator('.product-card .price')).toContainText(highest);
+      await wrapSalePrice(page, 'sale-price-value');
+      await healWithRealLlm(page, { testId: 'SH-EVT-overlap-price-max-real', intent: salePriceIntent, action: 'locate', originalLocator: '.product-card .price', scopeLocator: '.product-card' }, 'nested-layout', async healed => {
+        await expect(healed).toContainText(highest);
+        await expect(healed).not.toContainText(money(Math.round(sharedProduct.price * 0.8)));
+      });
+    });
+  });
+
+  test('real LLM finds the overlapping price but the lower discount is a business failure @real-llm', async ({ page }) => {
+    await withOverlappingEvents(page, async ({ sharedProduct, eventB }) => {
+      const [highest, lower] = [money(Math.round(sharedProduct.price * 0.7)), money(Math.round(sharedProduct.price * 0.8))];
+      await page.goto(`${baseUrl}/?sale=1&eventId=${eventB.id}#collection`);
+      await expect(page.locator('.product-card .price')).toContainText(highest);
+      await wrapSalePrice(page, 'sale-price-value', `${lower} ₫`);
+      await expectBusinessFail(page, { testId: 'SH-EVT-overlap-price-defect-real', intent: salePriceIntent, action: 'locate', originalLocator: '.product-card .price', scopeLocator: '.product-card' }, healed => expect(healed).toContainText(lower), highest);
+    });
   });
 });
